@@ -1,0 +1,1 @@
+<footer class="footer mt-auto py-3 text-center"><span>© {{ date('Y') }} Restaurant Ordering and Management System</span></footer>
