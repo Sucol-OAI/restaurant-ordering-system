@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\ImageUploadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,8 @@ use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
+    private const IMAGE_DIRECTORY = 'profile-images';
+
     /**
      * Display the user's profile form.
      */
@@ -24,15 +27,19 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, ImageUploadService $images): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $attributes = $request->safe()->except('profile_image');
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $email = $attributes['email'] ?? null;
+        if ($email === $user->email) {
+            unset($attributes['email']);
+        } elseif ($email !== null) {
+            $attributes['email_verified_at'] = null;
         }
 
-        $request->user()->save();
+        $images->save($user, $attributes, $request->file('profile_image'), 'profile_image_path', self::IMAGE_DIRECTORY);
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
@@ -40,7 +47,7 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, ImageUploadService $images): RedirectResponse
     {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
@@ -50,7 +57,14 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        $connection = $user->getConnection();
+        $connection->transaction(function () use ($connection, $images, $user): void {
+            $account = $user->newQuery()->lockForUpdate()->findOrFail($user->getKey());
+
+            if ($account->delete()) {
+                $connection->afterCommit(fn () => $images->delete($account->profile_image_path, self::IMAGE_DIRECTORY));
+            }
+        });
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -60,7 +74,7 @@ class ProfileController extends Controller
 
     public function myProfile(Request $request): View
     {
-        return view('profile.myProfile',[
+        return view('profile.myProfile', [
             'user' => $request->user(),
         ]);
     }

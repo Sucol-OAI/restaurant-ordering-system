@@ -62,14 +62,13 @@
                                 <div class="sm:flex items-start !py-6 px-4 main-profile-cover">
                                     <div>
                                         <span class="avatar avatar-xxl avatar-rounded online me-4">
-                                            <img src="{{asset('backend/assets/images/faces/profile.jpg')}}" alt="">
+                                            <img src="{{ $user->profile_image_url ?? asset('backend/assets/images/faces/profile.jpg') }}" alt="{{ __('Profile photo') }}" class="object-cover">
                                         </span>
                                     </div>
                                     <div class="flex-grow main-profile-info">
                                         <div class="flex items-center !justify-between">
                                             <h6 class="font-semibold mb-1 text-white text-[1rem]">{{ Auth::user()->name }}</h6>
-                                            <button type="button" class="ti-btn ti-btn-light !font-medium !gap-0"><i
-                                                    class="ri-add-line me-1 align-middle inline-block"></i>Follow</button>
+                                            <a href="{{ route('profile.edit') }}" class="ti-btn ti-btn-light !font-medium">{{ __('Edit profile') }}</a>
                                         </div>
                                         <p class="mb-1 !text-white  opacity-[0.7]">Chief Executive Officer (C.E.O)</p>
                                         <p class="text-[0.75rem] text-white mb-6 opacity-[0.5]">

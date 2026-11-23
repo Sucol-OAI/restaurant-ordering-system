@@ -16,16 +16,19 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
+        $presence = $this->hasFile('profile_image') ? ['sometimes', 'required'] : ['required'];
+
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [...$presence, 'string', 'max:255'],
             'email' => [
-                'required',
+                ...$presence,
                 'string',
                 'lowercase',
                 'email',
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            'profile_image' => ['nullable', 'image', 'max:2048'],
         ];
     }
 }
