@@ -1,0 +1,2 @@
+@extends('layouts.master') @section('title','Activity Logs') @section('contents')
+<h4>Activity Trail</h4><div class="box"><div class="box-body"><table class="table"><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Description</th></tr></thead><tbody>@foreach($logs as $log)<tr><td>{{ $log->created_at->format('Y-m-d H:i:s') }}</td><td>{{ $log->user?->name ?? 'System' }}</td><td>{{ $log->action }}</td><td>{{ $log->description }}</td></tr>@endforeach</tbody></table>{{ $logs->links() }}</div></div>@endsection

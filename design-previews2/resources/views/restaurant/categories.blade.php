@@ -1,0 +1,5 @@
+@extends('layouts.master') @section('title','Categories') @section('contents')
+<h4>Menu Categories</h4>@include('restaurant.partials.alerts')
+<div class="box mb-4"><div class="box-body"><form method="POST" action="{{ route('restaurant.categories.store') }}" class="grid md:grid-cols-3 gap-3">@csrf<input name="category_name" class="form-control" placeholder="Category name" required><input name="description" class="form-control" placeholder="Description"><button class="ti-btn ti-btn-primary">Add Category</button></form></div></div>
+<form class="mb-3"><input name="search" value="{{ request('search') }}" placeholder="Search categories" class="form-control"></form>
+<div class="box"><div class="box-body"><table class="table"><thead><tr><th>Category</th><th>Description</th><th>Menu Items</th></tr></thead><tbody>@foreach($categories as $c)<tr><td>{{ $c->category_name }}</td><td>{{ $c->description }}</td><td>{{ $c->menu_items_count }}</td></tr>@endforeach</tbody></table>{{ $categories->links() }}</div></div>@endsection
