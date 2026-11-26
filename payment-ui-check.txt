@@ -1,0 +1,42 @@
+﻿===== C:\laragon\www\restaurant-ordering-system\database\migrations\2026_11_18_000005_create_payments_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('payments', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('order_id')->unique()->constrained()->cascadeOnDelete();
+            $t->enum('payment_method', ['cash', 'gcash']);
+            $t->decimal('amount_received', 10, 2);
+            $t->decimal('change_amount', 10, 2)->default(0);
+            $t->string('reference_number')->nullable();
+            $t->enum('status', ['pending', 'paid', 'failed', 'refunded'])->default('pending');
+            $t->timestamp('paid_at')->nullable();
+            $t->timestamps();
+        });
+    }
+    public function down(): void
+    {
+        Schema::dropIfExists('payments');
+    }
+};
+===== C:\laragon\www\restaurant-ordering-system\resources\views\restaurant\orders.blade.php =====
+@extends('layouts.master') @section('title','Orders') @section('contents')
+<h4>Orders & Payments</h4>@include('restaurant.partials.alerts')
+<div class="box mb-4"><div class="box-header"><h5>Create New Order</h5></div><div class="box-body"><form method="POST" action="{{ route('restaurant.orders.store') }}" class="grid md:grid-cols-4 gap-3">@csrf<input name="customer_name" class="form-control" placeholder="Customer name (optional)"><select name="order_type" class="form-control" required><option value="dine_in">Dine-in</option><option value="takeout">Takeout</option></select>
+@for($n=0;$n<3;$n++)<div><select name="items[{{ $n }}][menu_item_id]" class="form-control"><option value="">Menu item {{ $n+1 }}</option>@foreach($menuItems as $m)<option value="{{ $m->id }}">{{ $m->name }} â€” â‚±{{ number_format($m->price,2) }}</option>@endforeach</select><input type="number" name="items[{{ $n }}][quantity]" class="form-control mt-1" min="1" placeholder="Quantity"></div>@endfor
+<div class="md:col-span-4"><button class="ti-btn ti-btn-primary">Create Order</button></div></form></div></div>
+<form class="mb-3"><input name="search" value="{{ request('search') }}" class="form-control" placeholder="Search order number"></form>
+<div class="box"><div class="box-body overflow-x-auto"><table class="table"><thead><tr><th>Order</th><th>Customer / Type</th><th>Items</th><th>Total</th><th>Status</th><th>Update Status</th><th>Payment</th></tr></thead><tbody>
+@foreach($orders as $o)<tr><td>{{ $o->order_number }}<br><small>{{ $o->ordered_at->format('M d, Y h:i A') }}</small></td><td>{{ $o->customer_name ?: 'Walk-in' }}<br>{{ ucfirst(str_replace('_',' ',$o->order_type)) }}</td><td>@foreach($o->items as $line){{ $line->menuItem->name }} Ã— {{ $line->quantity }}<br>@endforeach</td><td>â‚±{{ number_format($o->total_amount,2) }}</td><td>{{ ucfirst($o->status) }}</td><td>@if(!in_array($o->status,['completed','cancelled']))<form method="POST" action="{{ route('restaurant.orders.update',$o) }}">@csrf @method('PATCH')<select name="status" class="form-control mb-1"><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><button class="ti-btn ti-btn-secondary">Update</button></form>@endif</td><td>@if($o->payment){{ strtoupper($o->payment->payment_method) }} â€” Paid @elseif($o->status!=='cancelled')<form method="POST" action="{{ route('restaurant.orders.pay',$o) }}">@csrf<select name="payment_method" class="form-control mb-1"><option value="cash">Cash</option><option value="gcash">GCash</option></select><input name="amount_received" type="number" min=".01" step=".01" class="form-control mb-1" placeholder="Amount" required><input name="reference_number" class="form-control mb-1" placeholder="GCash reference (if GCash)"><button class="ti-btn ti-btn-success">Pay</button></form>@else Cancelled @endif</td></tr>@endforeach
+</tbody></table>{{ $orders->links() }}</div></div>@endsection
+===== C:\laragon\www\restaurant-ordering-system\resources\views\restaurant\reports.blade.php =====
+@extends('layouts.master') @section('title','Reports') @section('contents')
+<h4>Operational Reports</h4><form method="GET" class="flex gap-3 mb-4"><label>From <input type="date" name="from" value="{{ $from }}" class="form-control"></label><label>To <input type="date" name="to" value="{{ $to }}" class="form-control"></label><button class="ti-btn ti-btn-primary self-end">Filter</button><button type="button" onclick="window.print()" class="ti-btn ti-btn-secondary self-end">Print</button></form>
+<div class="box mb-4"><div class="box-header"><h5>Daily Sales / Payment Report</h5></div><div class="box-body"><p><strong>Total Sales: â‚±{{ number_format($payments->sum('amount_received'),2) }}</strong></p><table class="table"><thead><tr><th>Date</th><th>Order</th><th>Method</th><th>Amount</th></tr></thead><tbody>@foreach($payments as $p)<tr><td>{{ $p->paid_at?->format('Y-m-d H:i') }}</td><td>{{ $p->order->order_number }}</td><td>{{ strtoupper($p->payment_method) }}</td><td>â‚±{{ number_format($p->amount_received,2) }}</td></tr>@endforeach</tbody></table></div></div>
+<div class="box"><div class="box-header"><h5>Best-Selling Menu Items</h5></div><div class="box-body"><table class="table"><thead><tr><th>Item</th><th>Quantity Sold</th><th>Revenue</th></tr></thead><tbody>@foreach($best as $b)<tr><td>{{ $b->item_name }}</td><td>{{ $b->quantity_sold }}</td><td>â‚±{{ number_format($b->revenue,2) }}</td></tr>@endforeach</tbody></table></div></div>@endsection
