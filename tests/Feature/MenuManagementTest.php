@@ -187,8 +187,8 @@ test('cashiers and inactive users cannot change menu items', function (string $r
     $menuItem = $category->menuItems()->create(['name' => 'Chicken Adobo', 'price' => '149.50']);
 
     $this->actingAs($user)->post(route('restaurant.menu.store'))->assertForbidden();
-    $this->patch(route('restaurant.menu.update', $menuItem), ['name' => 'Pork Adobo'])->assertForbidden();
-    $this->patch(route('restaurant.menu.toggle', $menuItem))->assertForbidden();
+    $this->actingAs($user)->patch(route('restaurant.menu.update', $menuItem), ['name' => 'Pork Adobo'])->assertForbidden();
+    $this->actingAs($user)->patch(route('restaurant.menu.toggle', $menuItem))->assertForbidden();
 
     expect(MenuItem::count())->toBe(1);
     expect($menuItem->refresh()->name)->toBe('Chicken Adobo')->and($menuItem->is_available)->toBeTrue();
@@ -198,7 +198,7 @@ test('cashiers and inactive users cannot change menu items', function (string $r
     'inactive admin' => ['admin', 'inactive'],
 ]);
 
-test('admin can create a manager and managers cannot create staff', function () {
+test('only Admin can create a Manager account', function () {
     $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
     $usersUrl = route('restaurant.users');
     $staff = [
@@ -219,5 +219,6 @@ test('admin can create a manager and managers cannot create staff', function () 
 
     $this->actingAs($manager)
         ->post(route('restaurant.users.store'), [...$staff, 'email' => 'other@example.com'])
-        ->assertForbidden();
+        ->assertSessionHasErrors('role');
+    $this->assertDatabaseMissing('users', ['email' => 'other@example.com']);
 });

@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Services\OrderNotificationService;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as Template;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +22,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        View::composer('layouts.restaurant', function (Template $view): void {
+            $user = auth()->user();
+            if ($user?->isActiveStaff()) {
+                $inbox = app(OrderNotificationService::class);
+                $preview = $inbox->visibleTo($user)->limit(5)->get();
+                $view->with([
+                    'notificationPreview' => $preview,
+                    'notificationPreviewDestinations' => $inbox->notificationDestinations($user, $preview),
+                    'unreadNotificationCount' => $inbox->visibleTo($user)->reorder()->whereNull('read_at')->count(),
+                ]);
+            }
+        });
     }
 }

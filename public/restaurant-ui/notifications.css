@@ -1,0 +1,19 @@
+.notification-menu-actions, .notification-history-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.notification-menu-actions .utility-menu-button { flex: 1 1 auto; width: auto; }
+.notification-history-tools { margin-bottom: 12px; }
+.notification-history-tools .notification-history-action { margin: 0; }
+.notification-state { margin-block: 4px 8px; color: var(--muted); font-size: .83rem; }
+.notification-state a { color: var(--text); }
+.notification-item[data-unread="true"] .notification-read { color: var(--info); font-weight: 700; }
+.notification-unavailable { display: block; color: var(--muted); font-size: .78rem; }
+.notification-item p, .operational-notice p { overflow-wrap: anywhere; }
+.operational-notices { position: fixed; z-index: 40; inset: auto clamp(10px, 3vw, 24px) max(12px, env(safe-area-inset-bottom)) auto; width: min(390px, calc(100vw - 24px)); pointer-events: none; }
+.operational-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--control-line); border-radius: 12px; background: var(--panel); box-shadow: 0 10px 24px #0004; color: var(--text); }
+.operational-notice :is(a, button) { pointer-events: auto; }
+.operational-notice > .icon { color: var(--success); margin-top: 2px; }
+.operational-notice[data-kind^="cancelled"] > .icon { color: var(--warning); }
+.operational-notice a { color: var(--text); text-underline-offset: 3px; }
+.operational-notice p { margin: 2px 0; color: var(--muted); }
+.utility-popover [hidden], .notification-history [hidden], .bell [hidden] { display: none !important; }
+dialog[open] .operational-notices { bottom: max(12px, env(safe-area-inset-bottom)); }
+

@@ -1,0 +1,395 @@
+.admin-screen-reports { container-type: inline-size; }
+.restaurant-summary-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 9px;
+    min-width: 0;
+    margin: 0;
+}
+.restaurant-summary-cards > div {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    min-width: 0;
+    padding: 13px 16px;
+    border-radius: 12px;
+}
+.restaurant-summary-cards dt {
+    display: flex;
+    align-items: start;
+    gap: 6px;
+    color: var(--muted);
+    font-size: .83rem;
+}
+.restaurant-summary-cards dt .icon { flex: none; margin-block-start: .15em; }
+.restaurant-summary-cards dd { margin: 7px 0 0; overflow-wrap: anywhere; }
+.restaurant-summary-cards dd strong { display: block; font-size: 1.45rem; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.restaurant-summary-cards dd small { display: block; margin-block-start: 7px; color: var(--muted); }
+.admin-screen-activity > .restaurant-summary-cards { margin-block-end: 13px; }
+
+.report-date-toolbar, .activity-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
+.report-date-toolbar { padding-inline: 16px; }
+.report-date-toolbar > form, .report-date-toolbar [data-report-dates] { display: contents; }
+.report-date-toolbar :is(.mod-filter-field, .admin-field) { min-width: 0; flex: 1 1 115px; }
+.report-date-toolbar > form > .mod-filter-field { flex-basis: 150px; }
+.report-date-toolbar input[type="date"], .workspace-filter-dates input[type="date"] { width: 100%; min-width: 0; }
+.report-date-toolbar .admin-field, .workspace-filter-dates .admin-field { align-self: stretch; }
+#report-filters { display: none; }
+.admin-report-controls .report-applied-scope { margin: 4px 16px 0; padding-block: 8px 0; }
+.report-edit-dates { display: none; }
+.workspace-filter-count {
+    display: grid;
+    place-items: center;
+    min-inline-size: 21px;
+    block-size: 21px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: .73rem;
+    font-weight: 700;
+}
+[data-filter-panel] > .mod-filter-controls { inline-size: 276px; box-shadow: 0 12px 24px #0005; }
+[data-filter-panel][open] > summary { border-color: var(--accent); }
+.workspace-filter-actions, .workspace-filter-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.workspace-filter-actions .button { min-width: 0; padding-inline: 8px; white-space: normal; text-align: center; }
+.workspace-filter-chip {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--raised);
+    overflow-wrap: anywhere;
+}
+.activity-toolbar { padding: 0 16px; }
+.activity-toolbar > form { flex: 1 1 210px; min-width: 0; }
+.activity-toolbar .mod-search { max-width: none; }
+.activity-toolbar > .activity-search-mobile { display: none; }
+.activity-applied-scope {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin: 9px 16px 12px;
+    color: var(--muted);
+    font-size: .82rem;
+}
+.activity-applied-scope > div { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.activity-applied-scope p { margin: 0; }
+.activity-description p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.activity-description a { overflow-wrap: anywhere; }
+
+.report-sales-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.report-sales-summary > div { grid-row: span 3; }
+.report-sales-summary dd { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.report-sales-grid { display: grid; grid-template-columns: minmax(0, 2.55fr) minmax(0, 1fr); align-items: start; gap: 12px; }
+.report-sales-grid > :is(.report-trend, .report-state-breakdown) { min-width: 0; padding: 15px 17px; margin: 0; }
+.report-sales-grid h2, .report-menu-heading h2, .report-payment-mix h2, .report-recorded-heading h2 {
+    margin: 0;
+    font: 600 1.65rem/1.2 var(--serif);
+    letter-spacing: -.025em;
+}
+.report-state-breakdown .admin-section-note { margin: 4px 0 10px; padding: 0; font-size: .82rem; }
+.report-chart-gap-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding-block: 6px; border-block: 1px solid var(--line); }
+.report-chart-gap-toolbar .button { font-size: .8rem; }
+.report-chart-gap {
+    padding: 0;
+    border: 0;
+    background: var(--raised);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.report-chart-gap[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
+.report-chart-gap:focus-visible { outline-offset: -2px; }
+.report-trend .analytics-column-chart { --plot-height: 139px; }
+.report-trend .analytics-column-grid { display: flex; gap: 0; inline-size: max-content; min-inline-size: 100%; }
+.report-trend .analytics-column { flex: 0 0 var(--report-period-width); }
+.report-trend .report-chart-gap { flex: 0 0 var(--report-gap-width); }
+.report-trend .analytics-column-date { font-size: .67rem; }
+.report-trend .analytics-column-grid[data-series="line"] .analytics-column-scale {
+    block-size: calc(100% - 8px);
+    margin-block: 4px;
+}
+.report-trend .analytics-column-grid[data-series="line"] .analytics-column-scale > span {
+    inset-block-end: var(--column-height);
+}
+.report-trend .analytics-trend-line {
+    inset-block-start: 4px;
+    inline-size: var(--report-plot-width);
+    block-size: calc(var(--plot-height) - 8px);
+}
+@media screen {
+    .report-trend .analytics-data[open] { max-block-size: 23rem; overflow-y: auto; }
+    .report-trend .analytics-data[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+}
+.report-analytics-share { display: grid; gap: 8px; }
+.report-share-bar { display: flex; height: 8px; overflow: hidden; border-radius: 5px; background: var(--raised); print-color-adjust: exact; }
+.report-share-bar > span { flex: 0 0 auto; }
+.report-analytics-share li { padding-block: 6px; border-block-end: 1px solid var(--line); }
+.report-analytics-share li:last-child { border-block-end: 0; }
+
+.report-menu-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 14px 17px;
+    border-block-end: 1px solid var(--line);
+}
+.report-menu-heading p { margin: 4px 0 0; color: var(--muted); font-size: .84rem; }
+.report-menu-grid { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
+.report-menu-grid > section { min-width: 0; padding: 13px 17px; }
+.report-menu-ranking { border-inline-end: 1px solid var(--line); }
+.report-menu-grid h3 { margin: 0 0 8px; font: 650 .98rem/1.3 var(--sans); }
+.report-menu-grid .analytics-rank-label { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; }
+.report-menu-grid .analytics-rank-label data { max-inline-size: 42cqw; overflow-wrap: anywhere; text-align: end; }
+.report-rank-position { color: var(--muted); font-variant-numeric: tabular-nums; }
+.report-menu-grid small { display: block; color: var(--muted); }
+.report-menu-table { min-width: 0; }
+.report-menu-breakdown .report-menu-table :is(th, td) { padding: 9px 8px; overflow-wrap: anywhere; }
+.report-menu-table thead th:first-child, .report-menu-table td.numeric:last-child { white-space: nowrap; }
+.report-menu-table .numeric { text-align: end; }
+.report-menu-table tbody tr:hover { background: var(--raised); }
+.report-menu-table tfoot { background: var(--raised); font-weight: 650; border-block-start: 1px solid var(--control-line); }
+.report-menu-performance .admin-empty { margin: 12px 17px; }
+
+.report-payment-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+.report-payment-summary:has(.report-reconciliation) { grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr); }
+.report-payment-mix, .report-reconciliation { min-width: 0; }
+.report-payment-mix { padding: 14px 17px; }
+.report-payment-summary:has(.report-reconciliation) .report-payment-mix { border-inline-end: 1px solid var(--line); }
+.report-payment-mix > p, .report-recorded-heading p { margin: 4px 0 0; color: var(--muted); font-size: .82rem; }
+.report-payment-summary:not(:has(.report-reconciliation)) .analytics-share-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.report-payment-summary:not(:has(.report-reconciliation)) .analytics-share-labels li { border: 0; }
+.report-payment-summary .report-tender { margin: 0; min-width: 0; border: 0; border-radius: 0; }
+.report-payment-summary .report-tender dd { overflow-wrap: anywhere; }
+.report-method-cards { display: none; }
+.report-recorded-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 9px 14px;
+    padding: 13px 17px;
+}
+.report-recorded .restaurant-report-body { padding: 0; }
+.report-payment-ledger { display: flex; flex-direction: column; min-width: 0; }
+.report-payment-ledger .restaurant-order-reference { overflow-wrap: anywhere; white-space: normal; }
+.report-recorded-table time, .admin-screen-activity .admin-table time { font-variant-numeric: tabular-nums; }
+.report-recorded-table time small, .admin-screen-activity .admin-table time small { font-size: .73rem; margin-top: 2px; }
+.report-payment-pagination { border-block-start: 1px solid var(--line); }
+.report-payment-pagination .report-page-meta { display: grid; gap: 1px; }
+.report-page-meta strong { color: var(--text); font-size: .83rem; }
+.report-page-meta small { font-size: .77rem; }
+.report-page-sort { display: none; }
+.report-page-arrows .button { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
+.report-page-arrows .icon { inline-size: 16px; block-size: 16px; }
+.report-recorded .admin-empty { margin: 0 17px 14px; }
+
+@media screen {
+    @container (max-width: 850px) {
+        .report-sales-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @container (max-width: 730px) {
+        .report-menu-grid, .report-payment-summary:has(.report-reconciliation) { grid-template-columns: minmax(0, 1fr); }
+        .report-menu-ranking { border-inline-end: 0; border-block-end: 1px solid var(--line); }
+    }
+    @container (max-width: 650px) {
+        .report-date-toolbar:not([data-date-editing])[data-date-toggle-ready] :is(#report-date-form .mod-filter-field, [data-report-dates], [form="report-date-form"]) { display: none; }
+        .admin-report-controls { display: grid; }
+        .admin-report-controls .report-applied-scope { grid-row: 2; margin-block: 0 8px; }
+        .report-edit-dates:not([hidden]) { display: inline-flex; }
+        .report-date-toolbar > form > .mod-filter-field { flex-basis: 100%; }
+        :is(.report-date-toolbar, .activity-toolbar) > .mod-filter-toggle[open] { flex: 1 1 100%; }
+        [data-filter-panel] > .mod-filter-controls { position: static; inline-size: auto; margin-block-start: 6px; box-shadow: none; }
+        .activity-toolbar > .activity-search-mobile { display: inline-flex; }
+        .activity-toolbar > .activity-search-desktop { display: none; }
+        .activity-toolbar > .mod-filter-toggle { flex: 1 1 100%; }
+        .report-payment-ledger .report-payment-pagination {
+            position: sticky;
+            top: calc(var(--header-height) + var(--rail-height));
+            z-index: 2;
+            order: -1;
+            padding: 8px 12px;
+            border-block: 1px solid var(--line);
+            background: var(--raised);
+        }
+        .report-page-sort { display: inline; }
+        .report-method-table-wrap { display: none; }
+        .report-method-cards { display: block; padding: 0 12px; }
+        .report-method-cards summary { min-height: 44px; padding-block: 11px; text-decoration: underline; }
+        .report-method-cards dl { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); }
+        .report-method-cards dl > div { display: flex; justify-content: space-between; gap: 8px; }
+        .report-method-cards dt { color: var(--muted); }
+        .report-method-cards dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+    }
+    @container (max-width: 480px) {
+        .menu-report-metrics { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 9px; }
+        .menu-report-metrics > div { grid-row: auto; grid-template-rows: auto auto; }
+        .report-menu-grid > section { padding-inline: 12px; }
+        .report-menu-breakdown .report-menu-table :is(th, td) { padding-inline: 5px; font-size: .78rem; }
+        .restaurant-summary-cards > div { padding-inline: 10px; }
+        .restaurant-summary-cards dt { gap: 4px; font-size: .77rem; }
+        .restaurant-summary-cards dt .icon { inline-size: 12px; block-size: 12px; }
+    }
+    @container (max-width: 330px) {
+        .restaurant-summary-cards { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 9px; }
+        .restaurant-summary-cards > div { grid-row: auto; grid-template-rows: auto auto; }
+    }
+    @container (max-width: 800px) {
+        .admin-screen-activity .admin-table td[data-label="Description"] .activity-description { color: var(--text); line-height: 1.55; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Description"]::before { content: none; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row :is(a, button) { min-height: 44px; }
+    }
+}
+@media print {
+    .report-sales-grid, .report-menu-grid, .report-payment-summary:has(.report-reconciliation) { display: block; }
+    .report-menu-ranking { border-inline-end: 0; }
+    .report-menu-grid .mod-table-wrap { overflow: visible; }
+    .report-menu-table thead { display: table-header-group; }
+    .report-menu-table tfoot { display: table-row-group; }
+    .report-trend .analytics-data { max-block-size: none; overflow: visible; }
+    .report-sales-grid > :is(.report-trend, .report-state-breakdown) { border: 0; }
+}
+@media screen {
+    :is(.admin-screen-reports, .admin-screen-activity) > .mod-heading { gap: 12px 16px; margin-block-end: 20px; }
+    :is(.admin-screen-reports, .admin-screen-activity) > .mod-heading h1 { font: 600 3.05rem/1.1 var(--serif); letter-spacing: -.035em; }
+    :is(.admin-screen-reports, .admin-screen-activity) > .mod-heading p { margin-block-start: 7px; line-height: 1.45; }
+    .admin-report-controls { padding-block: 14px 11px; margin-block-end: 14px; }
+    .admin-report-controls .admin-section-heading { padding: 0 17px 9px; }
+    #payment-range-title, .admin-screen-activity #directory-title { font: 650 .91rem/1.3 var(--sans); }
+    .admin-report-controls .report-date-toolbar { padding-inline: 17px; }
+    .admin-report-controls .report-applied-scope { margin: 8px 17px 0; padding: 0; min-height: 36px; font-size: .79rem; }
+    .report-applied-scope dl, .report-applied-dates dd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
+    .report-applied-dates .icon { color: var(--muted); }
+    .report-applied-scope .workspace-filter-chip { font-size: .76rem; }
+    .admin-report-controls .report-applied-scope dl > div:not(.report-applied-dates, .workspace-filter-chip) dd { color: var(--muted); font-weight: 400; }
+    .admin-screen-reports .report-tabs { gap: 6px; margin-block-end: 14px; }
+    :is(.report-date-toolbar, .activity-toolbar) :is(input, select) { font-size: .9rem; }
+    :is(.report-date-toolbar, .activity-toolbar) :is(.mod-filter-field > span, .admin-field > label) { font-size: .79rem; color: var(--muted); font-weight: 550; }
+    .report-date-toolbar .admin-field input { margin-block-start: 5px; }
+    .report-date-toolbar .admin-field:has(.mod-field-error) { align-self: end; }
+    .report-date-toolbar input:disabled { opacity: 1; color: var(--muted); }
+    :is(.admin-screen-reports, .admin-screen-activity) select:focus:not(:focus-visible) { outline: none; }
+    :is(.admin-screen-reports, .admin-screen-activity) select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .report-chart-controls { gap: 6px; }
+    .report-chart-controls select { min-height: 36px; }
+    .report-menu-heading .mod-filter-field, .report-recorded-heading .mod-filter-field {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: .82rem;
+    }
+    :is(.report-menu-heading, .report-recorded-heading) select { min-height: 44px; }
+    :is(.report-menu-table, .report-methods-table, .report-recorded-table, .admin-screen-activity .admin-table) { font-size: .84rem; }
+    :is(.report-menu-table, .report-methods-table, .report-recorded-table, .admin-screen-activity .admin-table) thead th { padding-block: 9px; font-size: .75rem; }
+    .report-menu-grid { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
+    .report-recorded-heading { border-block-end: 1px solid var(--line); }
+    .report-payment-ledger .report-recorded-table :is(th, td) { padding: 9px 12px; }
+    .report-reconciliation .report-methods-table :is(th, td) { padding: 8px; }
+    .report-reconciliation .report-methods-table .numeric { text-align: end; }
+    .report-reconciliation .report-methods-table th.numeric { white-space: normal; }
+    .admin-screen-reports #recorded-payments .report-payment-pagination { margin-block-start: 0; }
+    .admin-screen-activity .restaurant-directory > .admin-section-heading { padding: 14px 16px 9px; }
+    .admin-screen-activity .admin-table tbody :is(th, td) { padding-block: 9px; }
+    .admin-screen-activity .admin-table .audit-view-button { min-height: 35px; font-size: .76rem; white-space: nowrap; }
+    @container (max-width: 850px) {
+        .report-sales-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; row-gap: 9px; }
+        .report-sales-summary > div, .report-sales-summary dd { row-gap: 0; }
+        .report-sales-summary dd small { margin-top: 4px; }
+    }
+    @container (max-width: 800px) {
+        .admin-screen-activity .admin-table .restaurant-responsive-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas: "action module" "time time" "user role" "description description" "actions actions";
+            align-items: baseline;
+            gap: 4px 10px;
+            padding: 12px 13px;
+        }
+        .admin-screen-activity .restaurant-directory { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > :is(th, td) { padding: 0; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > th {
+            grid-area: time;
+            text-align: start;
+            font-size: .78rem;
+            font-weight: 400;
+        }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > th time small { display: inline; margin-inline-start: 7px; font-size: inherit; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label]:not(:last-child) { display: block; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label]:not(:last-child)::before { display: none; content: none; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Action"] { grid-area: action; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Module"] { grid-area: module; color: var(--muted); font-size: .78rem; text-align: end; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="User"] { grid-area: user; color: var(--muted); font-size: .78rem; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Role"] { grid-area: role; color: var(--muted); font-size: .78rem; text-align: end; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Description"]:not(:last-child) { grid-area: description; padding: 3px 0 0; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row > td[data-label="Actions"] { grid-area: actions; }
+        .admin-screen-activity .admin-table .restaurant-responsive-row .audit-view-button { min-height: 44px; }
+    }
+    @container (max-width: 730px) {
+        .report-menu-grid { grid-template-columns: minmax(0, 1fr); }
+        .report-payment-summary:has(.report-reconciliation) .report-payment-mix { border-inline-end: 0; border-block-end: 1px solid var(--line); }
+    }
+    @container (max-width: 650px) {
+        :is(.admin-screen-reports, .admin-screen-activity) > .mod-heading h1 { font-size: 2.3rem; }
+        :is(.admin-screen-reports, .admin-screen-activity) > .mod-heading p { font-size: .83rem; }
+        .admin-report-controls:has([data-date-toggle-ready]:not([data-date-editing])) .admin-section-heading { display: none; }
+        .admin-report-controls .report-applied-scope { grid-row: auto; order: -1; margin-block: 0 8px; min-height: 44px; }
+        .report-edit-dates:not([hidden]) { padding-inline: 6px; text-decoration: underline; }
+        .activity-toolbar .mod-search input { font-size: .79rem; }
+        .admin-screen-reports .report-tabs { gap: 1px; }
+        .admin-screen-reports .report-tabs button { font-size: .82rem; }
+        .report-sales-grid > :is(.report-trend, .report-state-breakdown) { padding: 12px; }
+        .report-chart-controls select { min-height: 40px; }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            grid-template-areas: "order value" "date value" "method status";
+            gap: 4px 8px;
+            align-items: start;
+            margin: 0;
+            padding: 10px 12px;
+            border: 0;
+            border-top: 1px solid var(--line);
+            border-radius: 0;
+        }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row:has([data-label="Amount received"]) {
+            grid-template-areas: "order value" "date value" "method status" "received change";
+        }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row > :is(th, td) {
+            display: block;
+            padding: 0;
+            border: 0;
+            text-align: start;
+            overflow-wrap: anywhere;
+            white-space: normal;
+        }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row > :is(th, td)::before { content: none; }
+        .report-payment-ledger .report-recorded-table [data-label="Order"] { grid-area: order; }
+        .report-payment-ledger .report-recorded-table [data-label="Payment date"] { grid-area: date; color: var(--muted); font-size: .77rem; }
+        .report-payment-ledger .report-recorded-table time small { display: inline; margin-inline-start: 4px; }
+        .report-payment-ledger .report-recorded-table [data-label="Paid order value"] { grid-area: value; text-align: end; }
+        .report-payment-ledger .report-recorded-table [data-label="Method"] { grid-area: method; color: var(--muted); }
+        .report-payment-ledger .report-recorded-table [data-label="Order status"] { grid-area: status; text-align: end; }
+        .report-payment-ledger .report-recorded-table [data-label="Amount received"] { grid-area: received; }
+        .report-payment-ledger .report-recorded-table [data-label="Cash change"] { grid-area: change; text-align: end; }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row > [data-label="Amount received"]::before { content: "Received "; }
+        .report-payment-ledger .report-recorded-table .restaurant-responsive-row > [data-label="Cash change"]::before { content: "Change "; }
+    }
+    @container (max-width: 480px) {
+        .restaurant-summary-cards > div { padding-block: 10px; }
+        .restaurant-summary-cards dd strong { font-size: 1.25rem; }
+        .restaurant-summary-cards dd small { font-size: .84rem; }
+        .report-sales-summary dd strong { font-size: clamp(1.08rem, 4.4cqw, 1.25rem); }
+        .report-sales-summary dd small { font-size: .76rem; }
+        .report-menu-breakdown .report-menu-table :is(th, td) { font-size: .78rem; }
+    }
+    @container (max-width: 330px) {
+        .report-sales-summary { grid-template-columns: minmax(0, 1fr); }
+    }
+}

@@ -58,3 +58,15 @@ test('password can be reset with valid token', function () {
         return true;
     });
 });
+
+test('an invalid reset link offers a new link after validation', function () {
+    $user = User::factory()->create();
+    $resetUrl = route('password.reset', ['token' => 'expired-token', 'email' => $user->email]);
+
+    $this->followingRedirects()->from($resetUrl)->post(route('password.store'), [
+        'token' => 'expired-token',
+        'email' => $user->email,
+        'password' => 'replacement-password',
+        'password_confirmation' => 'replacement-password',
+    ])->assertOk()->assertSee('Request a new reset link')->assertDontSee('name="password_confirmation"', false);
+});

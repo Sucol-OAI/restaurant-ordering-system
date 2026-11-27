@@ -14,6 +14,13 @@ test('profile page is displayed', function () {
     $response->assertOk();
 });
 
+test('the legacy profile link redirects every staff role to the shared profile', function (string $role) {
+    $user = User::factory()->create(['role' => $role]);
+
+    $this->actingAs($user)->get('/myprofile')->assertRedirect(route('profile.edit'));
+    $this->get(route('profile.edit'))->assertOk()->assertSeeText('Account Information')->assertSeeText($user->roleLabel());
+})->with(['admin', 'manager', 'cashier', User::KITCHEN_ROLE]);
+
 test('profile information can be updated', function () {
     $user = User::factory()->create();
 
@@ -131,45 +138,28 @@ test('a profile image upload preserves an email changed by another request', fun
     expect($updated->email_verified_at)->not->toBeNull();
 });
 
-test('user can delete their account', function () {
+test('the former self-deletion endpoint preserves the account and image', function (string $role) {
     $disk = Storage::fake('public');
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role' => $role]);
 
     $this->actingAs($user)->post('/profile', [
         '_method' => 'PATCH',
         'profile_image' => UploadedFile::fake()->image('profile.png'),
     ])->assertSessionHasNoErrors();
     $path = $user->fresh()->profile_image_path;
+
+    $this->delete('/profile', ['password' => 'password'])->assertStatus(405);
+
+    $this->assertAuthenticatedAs($user);
+    $this->assertModelExists($user);
     $disk->assertExists($path);
+})->with(['admin', 'manager', 'cashier', User::KITCHEN_ROLE]);
 
-    $response = $this
-        ->actingAs($user)
-        ->delete('/profile', [
-            'password' => 'password',
-        ]);
-
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect('/');
-
-    $this->assertGuest();
-    $this->assertNull($user->fresh());
-    $disk->assertMissing($path);
-});
-
-test('correct password must be provided to delete account', function () {
+test('the former self-deletion endpoint stays unavailable with an incorrect password', function () {
     $user = User::factory()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->from('/profile')
-        ->delete('/profile', [
-            'password' => 'wrong-password',
-        ]);
+    $this->actingAs($user)->delete('/profile', ['password' => 'wrong-password'])->assertStatus(405);
 
-    $response
-        ->assertSessionHasErrorsIn('userDeletion', 'password')
-        ->assertRedirect('/profile');
-
-    $this->assertNotNull($user->fresh());
+    $this->assertAuthenticatedAs($user);
+    $this->assertModelExists($user);
 });

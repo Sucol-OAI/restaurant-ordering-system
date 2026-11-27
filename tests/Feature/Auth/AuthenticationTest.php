@@ -39,3 +39,18 @@ test('users can logout', function () {
     $this->assertGuest();
     $response->assertRedirect('/');
 });
+
+test('cashier sign in discards an intended kitchen workspace URL', function () {
+    $cashier = User::factory()->create(['role' => 'cashier']);
+    $this->get(route('kitchen.kds'))->assertRedirect(route('login'));
+    $this->post(route('login'), ['email' => $cashier->email, 'password' => 'password'])
+        ->assertRedirect(route('dashboard'));
+    $this->get(route('kitchen.kds'))->assertForbidden();
+});
+
+test('manager sign in preserves an authorized intended workspace', function () {
+    $manager = User::factory()->create(['role' => 'manager']);
+    $this->get(route('kitchen.kds'))->assertRedirect(route('login'));
+    $this->post(route('login'), ['email' => $manager->email, 'password' => 'password'])
+        ->assertRedirect(route('kitchen.kds'));
+});

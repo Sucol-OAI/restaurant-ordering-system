@@ -1,27 +1,12 @@
-<x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('This is a secure area of the application. Please confirm your password before continuing.') }}
-    </div>
-
-    <form method="POST" action="{{ route('password.confirm') }}">
+@extends('layouts.restaurant')
+@section('title', 'Confirm password')
+@section('contents')
+<x-restaurant-auth-card title="Confirm Password" description="Confirm your password before continuing.">
+    <form id="staff-auth-form" class="account-form" method="POST" action="{{ route('password.confirm') }}">
         @csrf
-
-        <!-- Password -->
-        <div>
-            <x-input-label for="password" :value="__('Password')" />
-
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="current-password" />
-
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
-        </div>
-
-        <div class="flex justify-end mt-4">
-            <x-primary-button>
-                {{ __('Confirm') }}
-            </x-primary-button>
-        </div>
+        <label class="account-field"><span>Password</span><input name="password" type="password" autocomplete="current-password" autofocus required></label>
+        <button class="button button-primary" type="submit">Confirm</button>
     </form>
-</x-guest-layout>
+    <p class="account-return"><a href="{{ route('profile.edit') }}">Back to My Profile</a></p>
+</x-restaurant-auth-card>
+@endsection

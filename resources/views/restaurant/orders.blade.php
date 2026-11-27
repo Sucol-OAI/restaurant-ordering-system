@@ -1,643 +1,117 @@
-@extends('layouts.master')
-@section('title', 'Orders')
+@section('title', 'Order Details')
+@section('view', 'orders')
+
 @section('contents')
+@if(session('order_submission_key'))
+    <span hidden data-saved-order-submission="{{ session('order_submission_key') }}"></span>
+@endif
 @php
-    $paymentGroups = $paymentGroups ?? \App\Domain\Payments\PaymentMethodType::grouped();
-    $hasCustomQrPhImage = file_exists(public_path('images/qrph-merchant.png'));
+    $filters = request()->except(['order', 'action', 'page']);
+    $options = [
+        'status' => ['Order status', ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready' => 'Ready', 'completed' => 'Completed', 'cancelled' => 'Cancelled']],
+        'payment' => ['Payment status', ['paid' => 'Paid', 'unpaid' => 'Unpaid']],
+        'method' => ['Payment method', ['cash' => 'Cash', 'gcash' => 'GCash']],
+        'type' => ['Order type', ['dine_in' => 'Dine-in', 'takeout' => 'Takeout']],
+    ];
+    $activeFilters = collect($options)->map(fn ($option, $key) => $option[1][$filters[$key] ?? ''] ?? null)->filter();
+    if (filled($filters['date'] ?? null)) {
+        $activeFilters->push($filters['date']);
+    }
 @endphp
-
-<style>
-    .pos-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(15, 23, 42, 0.65);
-        display: none;
-        align-items: center;
-        justify-content: center;
-        z-index: 9999;
-        padding: 1rem;
-    }
-    .pos-modal-backdrop.is-open {
-        display: flex;
-    }
-    .pos-modal-card {
-        background: #ffffff;
-        color: #0f172a;
-        width: 100%;
-        max-width: 660px;
-        max-height: 92vh;
-        overflow-y: auto;
-        border-radius: 0.75rem;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
-    }
-    .pos-modal-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 1.25rem;
-        border-bottom: 1px solid #e2e8f0;
-    }
-    .pos-modal-body {
-        padding: 1.25rem;
-    }
-    .pos-summary-banner {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 0.5rem;
-        padding: 0.875rem 1rem;
-        margin-bottom: 1rem;
-    }
-    .pos-total-display {
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: #15803d;
-    }
-    .pos-group-label {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #64748b;
-        margin: 0.75rem 0 0.4rem;
-    }
-    .pos-method-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
-        gap: 0.5rem;
-    }
-    .pos-method-btn {
-        border: 2px solid #cbd5e1;
-        background: #ffffff;
-        color: #1e293b;
-        border-radius: 0.5rem;
-        padding: 0.6rem 0.75rem;
-        font-size: 0.85rem;
-        font-weight: 600;
-        text-align: center;
-        cursor: pointer;
-        transition: all 0.15s ease;
-    }
-    .pos-method-btn:hover {
-        border-color: #2563eb;
-        background: #eff6ff;
-    }
-    .pos-method-btn.is-active {
-        border-color: #2563eb;
-        background: #2563eb;
-        color: #ffffff;
-    }
-    .pos-qr-panel {
-        display: none;
-        margin-top: 1rem;
-        padding: 1rem;
-        border: 2px dashed #0284c7;
-        border-radius: 0.75rem;
-        background: #f0f9ff;
-        text-align: center;
-    }
-    .pos-qr-badge {
-        display: inline-block;
-        background: #0369a1;
-        color: #ffffff;
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        padding: 0.25rem 0.65rem;
-        border-radius: 999px;
-        margin-bottom: 0.5rem;
-    }
-    .pos-qr-frame {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: #ffffff;
-        padding: 0.75rem;
-        border-radius: 0.5rem;
-        border: 1px solid #bae6fd;
-        margin: 0.5rem auto;
-        min-width: 196px;
-        min-height: 196px;
-    }
-    .pos-qr-frame img,
-    .pos-qr-frame canvas {
-        display: block;
-        max-width: 180px;
-        max-height: 180px;
-    }
-    .pos-quick-cash {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        margin-top: 0.5rem;
-    }
-    .pos-bill-btn {
-        border: 1px solid #cbd5e1;
-        background: #f1f5f9;
-        color: #0f172a;
-        border-radius: 0.375rem;
-        padding: 0.35rem 0.65rem;
-        font-size: 0.8rem;
-        font-weight: 600;
-        cursor: pointer;
-    }
-    .pos-bill-btn:hover {
-        background: #e2e8f0;
-    }
-    .pos-status-box {
-        margin-top: 0.75rem;
-        padding: 0.75rem 1rem;
-        border-radius: 0.5rem;
-        font-size: 0.9rem;
-        font-weight: 600;
-    }
-    .pos-status-ok {
-        background: #dcfce7;
-        color: #166534;
-        border: 1px solid #86efac;
-    }
-    .pos-status-short {
-        background: #fee2e2;
-        color: #991b1b;
-        border: 1px solid #fca5a5;
-    }
-    .pos-status-info {
-        background: #eff6ff;
-        color: #1e40af;
-        border: 1px solid #bfdbfe;
-    }
-    .pos-modal-footer {
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.5rem;
-        padding: 1rem 1.25rem;
-        border-top: 1px solid #e2e8f0;
-        background: #f8fafc;
-        border-bottom-left-radius: 0.75rem;
-        border-bottom-right-radius: 0.75rem;
-    }
-</style>
-
-<h4>Orders &amp; Payments</h4>
-@include('restaurant.partials.alerts')
-
-<div class="box mb-4">
-    <div class="box-header">
-        <h5>Create New Order</h5>
-    </div>
-    <div class="box-body">
-        <form method="POST" action="{{ route('restaurant.orders.store') }}" class="grid md:grid-cols-4 gap-3">
-            @csrf
-            <input name="customer_name" value="{{ old('customer_name') }}" class="form-control" placeholder="Customer name (optional)">
-            <select name="order_type" class="form-control" required>
-                <option value="dine_in" @selected(old('order_type') === 'dine_in')>Dine-in</option>
-                <option value="takeout" @selected(old('order_type') === 'takeout')>Takeout</option>
-            </select>
-            @for($n = 0; $n < 3; $n++)
-                <div>
-                    <select name="items[{{ $n }}][menu_item_id]" class="form-control">
-                        <option value="">Menu item {{ $n + 1 }}</option>
-                        @foreach($menuItems as $m)
-                            <option value="{{ $m->id }}" @selected(old("items.$n.menu_item_id") == $m->id)>
-                                {{ $m->name }} — ₱{{ number_format($m->price, 2) }}
-                            </option>
-                        @endforeach
-                    </select>
-                    <input type="number" name="items[{{ $n }}][quantity]" value="{{ old("items.$n.quantity") }}" class="form-control mt-1" min="1" placeholder="Quantity">
+<section class="mod-workspace ov-workspace ov-list-workspace">
+    <header class="mod-heading"><div><h1>Order Details</h1><p>Find orders and review preparation and payment status.</p></div>
+        <a class="button button-primary" href="{{ route('restaurant.orders', ['view' => 'create']) }}"><x-restaurant-icon name="plus" /> Create Order</a>
+    </header>
+    @unless($selected)<x-restaurant-errors />@endunless
+    @fragment('order-counts')
+    <dl class="ov-order-counts" aria-label="All orders" data-order-counts>
+        @foreach(['Total orders' => $counts->sum(), 'Pending' => $counts['pending'] ?? 0, 'Preparing' => $counts['preparing'] ?? 0, 'Completed' => $counts['completed'] ?? 0] as $label => $count)
+            <div class="panel"><dt>{{ $label }}@unless($loop->first)<span class="ov-count-dot ov-count-{{ strtolower($label) }}" aria-hidden="true"></span>@endunless</dt><dd>{{ $count }}</dd></div>
+        @endforeach
+    </dl>
+    @endfragment
+    <div class="mod-surface">
+        <form class="ov-list-toolbar" method="GET" action="{{ route('restaurant.orders') }}">
+            <label class="mod-search"><x-restaurant-icon name="search" /><span class="sr-only">Find orders</span><input type="search" name="search" value="{{ request('search') }}" placeholder="Search orders, customers, or items" data-submit-search></label>
+            <label class="mod-filter-field ov-sort"><span class="sr-only">Sort by</span><select name="sort" data-submit-change>
+                @foreach(['recent' => 'Newest first', 'oldest' => 'Oldest first', 'total' => 'Highest total'] as $value => $label)
+                    <option value="{{ $value }}" @selected(request('sort', 'recent') === $value)>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <details class="mod-filter-toggle"><summary><x-restaurant-icon name="filter" /> Filters @if($activeFilters->isNotEmpty())<span class="ov-filter-count">{{ $activeFilters->count() }}</span>@endif</summary>
+                <div class="mod-filter-controls">
+                    @foreach($options as $key => [$label, $choices])
+                        <x-restaurant-filter :name="$key" :label="$label" :options="$choices" />
+                    @endforeach
+                    <label class="mod-filter-field"><span>Order date</span><input name="date" type="date" value="{{ request('date') }}"></label>
+                    <button class="button button-primary" type="submit">Apply filters</button>
                 </div>
-            @endfor
-            <div class="md:col-span-4">
-                <button class="ti-btn ti-btn-primary">Create Order</button>
-            </div>
+            </details>
+            <a class="button button-secondary" href="{{ route('restaurant.orders') }}" aria-label="Clear filters" data-ov-clear><span>Clear<span class="ov-clear-descriptor"> filters</span></span></a>
         </form>
-    </div>
-</div>
-
-<form class="mb-3">
-    <input name="search" value="{{ request('search') }}" class="form-control" placeholder="Search order number">
-</form>
-
-<div class="box">
-    <div class="box-body overflow-x-auto">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Order</th>
-                    <th>Customer / Type</th>
-                    <th>Items</th>
-                    <th>Total</th>
-                    <th>Status</th>
-                    <th>Update Status</th>
-                    <th>Payment</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($orders as $o)
-                    <tr>
-                        <td>
-                            <strong>{{ $o->order_number }}</strong><br>
-                            <small>{{ $o->ordered_at->format('M d, Y h:i A') }}</small>
-                        </td>
-                        <td>
-                            {{ $o->customer_name ?: 'Walk-in' }}<br>
-                            <small>{{ ucfirst(str_replace('_', ' ', $o->order_type)) }}</small>
-                        </td>
-                        <td>
-                            @foreach($o->items as $line)
-                                {{ $line->menuItem->name }} &times; {{ $line->quantity }}<br>
-                            @endforeach
-                        </td>
-                        <td><strong>₱{{ number_format($o->total_amount, 2) }}</strong></td>
-                        <td>{{ ucfirst($o->status) }}</td>
-                        <td>
-                            @if(!in_array($o->status, ['completed', 'cancelled']))
-                                <form method="POST" action="{{ route('restaurant.orders.update', $o) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <select name="status" class="form-control mb-1">
-                                        <option value="preparing" @selected($o->status === 'preparing')>Preparing</option>
-                                        <option value="ready" @selected($o->status === 'ready')>Ready</option>
-                                        <option value="completed" @selected($o->status === 'completed')>Completed</option>
-                                        <option value="cancelled" @selected($o->status === 'cancelled')>Cancelled</option>
-                                    </select>
-                                    <button class="ti-btn ti-btn-secondary">Update</button>
-                                </form>
-                            @endif
-                        </td>
-                        <td>
-                            @if($o->payment)
-                                <div>
-                                    <strong>{{ $o->payment->payment_method_label }}</strong> — Paid
-                                </div>
-                                @if($o->payment->reference_number)
-                                    <small style="display: block;">Ref: {{ $o->payment->reference_number }}</small>
-                                @elseif($o->payment->change_amount > 0)
-                                    <small style="display: block;">Change: ₱{{ number_format($o->payment->change_amount, 2) }}</small>
+        @if($activeFilters->isNotEmpty())<p class="ov-applied-filters">{{ $activeFilters->implode(' · ') }}</p>@endif
+        <div class="ov-list-controls">
+            <div class="ov-quick-status" aria-label="Order status">
+                @foreach(['' => 'All orders', 'pending' => 'Pending', 'preparing' => 'Preparing', 'ready' => 'Ready', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $status => $label)
+                    <a class="button {{ request('status', '') === $status ? 'button-primary' : 'button-secondary' }}" href="{{ route('restaurant.orders', [...$filters, 'status' => $status ?: null]) }}"
+                        @if(request('status', '') === $status) aria-current="true" @endif>{{ $label }}</a>
+                @endforeach
+            </div>
+            <div class="ov-list-meta">@fragment('order-summary')<p role="status" data-order-summary>@if($orders->isEmpty()) {{ $counts->sum() ? '0 matching orders' : '0 orders' }} @else {{ $orders->firstItem() }}–{{ $orders->lastItem() }} of {{ $orders->total() }} {{ Str::plural('order', $orders->total()) }} @endif</p>@endfragment
+                <a class="button button-quiet ov-refresh" href="{{ route('restaurant.orders', request()->except(['order', 'action'])) }}" aria-label="Refresh orders" data-order-refresh><x-restaurant-icon name="refresh" /> <span>Refresh</span></a>
+            </div>
+        </div>
+        <div data-order-results>
+            <div class="ov-skeleton" aria-hidden="true" data-order-loading hidden><span></span><span></span><span></span><span></span></div>
+            @fragment('order-records')
+            <div data-order-records>
+        @if($orders->isNotEmpty())
+        <table class="ov-orders-list" role="table" aria-label="Order records">
+            <colgroup><col class="ov-col-id"><col class="ov-col-guest"><col><col class="ov-col-status"><col class="ov-col-payment"><col class="ov-col-total"><col class="ov-col-actions"></colgroup>
+            <thead role="rowgroup"><tr role="row"><th scope="col">Order no.</th><th scope="col">Customer / Type</th><th scope="col">Menu items</th><th scope="col">Order status</th><th scope="col">Payment status</th><th scope="col">Total</th><th scope="col">Actions</th></tr></thead>
+            <tbody role="rowgroup">
+                @foreach($orders as $order)
+                    <tr class="ov-hybrid-record" role="row" data-sync-key="{{ $order->id }}">
+                        <th class="ov-record-id" scope="row" role="rowheader"><a class="dash-order-link" data-order-preview href="{{ route('restaurant.orders', [...$filters, 'page' => request('page'), 'order' => $order->id]) }}">{{ $order->order_number }}</a><time datetime="{{ $order->ordered_at->toIso8601String() }}">{{ \App\Services\RestaurantBusinessDay::local($order->ordered_at)->format('M j, Y, g:i A') }}</time></th>
+                        <td class="ov-record-guest" role="cell"><strong>{{ $order->customer_name ?: 'Walk-in' }}</strong><div class="ov-customer-context">
+                            <span>{{ $order->order_type === 'dine_in' ? 'Dine-in' : 'Takeout' }}</span>@if($order->order_type === 'dine_in')<span data-ov-record-table>{{ $order->table_label ?? 'Table not recorded' }}</span>@endif
+                        </div></td>
+                        <td class="ov-record-items" role="cell"><span class="ov-cell-label" aria-hidden="true">Menu items</span><ul class="ov-item-summary">
+                            @foreach($order->items->take(2) as $line)<li><span class="ov-item-quantity">{{ $line->quantity }} ×</span><span>{{ $line->displayName() }}@if($line->variant_label)<small> · {{ $line->variant_label }}</small>@endif</span></li>@endforeach
+                        </ul>@if($order->items->count() > 2)<small class="ov-more-items">+{{ $order->items->count() - 2 }} more</small>@endif</td>
+                        <td class="ov-record-status" role="cell"><span class="ov-cell-label" aria-hidden="true">Order status</span><x-restaurant-status :name="$order->status" /></td>
+                        <td class="ov-record-payment" role="cell"><span class="ov-cell-label" aria-hidden="true">Payment status</span>@if($order->payment)<span class="ov-payment-type">{{ $order->payment->payment_method === 'gcash' ? 'GCash' : 'Cash' }}</span>@endif<x-restaurant-status :name="$order->payment?->status ?? 'unpaid'" /></td>
+                        <td class="ov-record-total" role="cell"><span class="ov-cell-label" aria-hidden="true">Total</span><strong>₱{{ number_format($order->total_amount, 2) }}</strong></td>
+                        <td class="ov-record-actions" role="cell">
+                            <x-restaurant-actions :id="'order-actions-'.$order->id" :label="$order->order_number" trigger-class="ov-action-trigger">
+                                <a class="record-menu-item" data-order-preview href="{{ route('restaurant.orders', [...$filters, 'page' => request('page'), 'order' => $order->id]) }}"><x-restaurant-icon name="orders" /> View Order</a>
+                                @if(!$order->payment && $order->status !== 'cancelled')
+                                    <a class="record-menu-item" href="{{ route('restaurant.orders', [...$filters, 'order' => $order->id, 'action' => 'pay']) }}"><x-restaurant-icon name="wallet" /> Record Payment</a>
                                 @endif
-
-                                @if($o->payment->supportsPrintableReceipt())
-                                    <a
-                                        href="{{ route('restaurant.orders.receipt', $o) }}"
-                                        target="_blank"
-                                        class="ti-btn ti-btn-primary mt-1"
-                                        style="display: inline-block; font-size: 0.78rem; padding: 0.3rem 0.65rem;"
-                                    >
-                                        Print POS Receipt
-                                    </a>
-                                @endif
-                            @elseif($o->status !== 'cancelled')
-                                <button
-                                    type="button"
-                                    class="ti-btn ti-btn-success open-pos-pay-btn"
-                                    data-pay-url="{{ route('restaurant.orders.pay', $o) }}"
-                                    data-order-number="{{ $o->order_number }}"
-                                    data-customer="{{ $o->customer_name ?: 'Walk-in' }}"
-                                    data-order-type="{{ ucfirst(str_replace('_', ' ', $o->order_type)) }}"
-                                    data-total="{{ number_format((float) $o->total_amount, 2, '.', '') }}"
-                                >
-                                    Process Payment
-                                </button>
-                            @else
-                                <span class="text-muted">Cancelled</span>
-                            @endif
+                            </x-restaurant-actions>
                         </td>
                     </tr>
-                @empty
-                    <tr>
-                        <td colspan="7" class="text-center py-4">No orders found.</td>
-                    </tr>
-                @endforelse
+                @endforeach
             </tbody>
         </table>
-        {{ $orders->links() }}
-    </div>
-</div>
-
-{{-- Interactive POS Checkout Modal --}}
-<div id="posPaymentModal" class="pos-modal-backdrop" aria-hidden="true">
-    <div class="pos-modal-card" role="dialog" aria-modal="true" aria-labelledby="posModalTitle">
-        <div class="pos-modal-header">
-            <div>
-                <h5 id="posModalTitle" style="margin: 0; font-weight: 700;">POS Checkout</h5>
-                <small id="posModalMeta" style="color: #64748b;"></small>
+        <x-restaurant-pagination :records="$orders" label="orders" page-indicator />
+        @else
+            <div class="mod-empty ov-empty">
+                <x-restaurant-icon :name="$counts->sum() ? 'search' : 'orders'" />
+                <h2>{{ $counts->sum() ? 'No matching orders' : 'No orders yet' }}</h2>
+                <p>{{ $counts->sum() ? 'Try another search or clear the filters.' : 'Create an order to start tracking service.' }}</p>
+                @if($counts->sum())<a class="button button-secondary" href="{{ route('restaurant.orders') }}">Clear filters</a>
+                @else<a class="button button-primary" href="{{ route('restaurant.orders', ['view' => 'create']) }}">Create Order</a>@endif
             </div>
-            <button type="button" id="posModalCloseBtn" class="ti-btn ti-btn-secondary" style="padding: 0.25rem 0.65rem;">&times;</button>
+        @endif
+            </div>
+            @endfragment
         </div>
-
-        <form id="posPaymentForm" method="POST" action="">
-            @csrf
-            <input type="hidden" name="payment_method" id="posMethodInput" value="cash">
-
-            <div class="pos-modal-body">
-                <div class="pos-summary-banner">
-                    <div>
-                        <div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 700;">Amount Due</div>
-                        <div id="posOrderNumberDisplay" style="font-weight: 600;"></div>
-                    </div>
-                    <div id="posTotalDisplay" class="pos-total-display">₱0.00</div>
-                </div>
-
-                <div style="font-size: 0.85rem; font-weight: 700; margin-bottom: 0.25rem;">Select Payment Method</div>
-
-                @foreach($paymentGroups as $groupName => $methods)
-                    <div class="pos-group-label">{{ $groupName }}</div>
-                    <div class="pos-method-grid">
-                        @foreach($methods as $method)
-                            <button
-                                type="button"
-                                class="pos-method-btn"
-                                data-method="{{ $method->value }}"
-                                data-label="{{ $method->label() }}"
-                                data-exact="{{ $method->exactAmountOnly() ? '1' : '0' }}"
-                                data-requires-ref="{{ $method->requiresReference() ? '1' : '0' }}"
-                                data-shows-qr="{{ $method->showsQrCode() ? '1' : '0' }}"
-                                data-ref-label="{{ $method->referenceLabel() ?? '' }}"
-                                data-ref-placeholder="{{ $method->referencePlaceholder() ?? '' }}"
-                            >
-                                {{ $method->label() }}
-                            </button>
-                        @endforeach
-                    </div>
-                @endforeach
-
-                {{-- Scannable QR Ph Display Panel --}}
-                <div id="posQrPhWrap" class="pos-qr-panel">
-                    <div class="pos-qr-badge">QR Ph — SCAN TO PAY</div>
-                    <div style="font-size: 0.85rem; color: #0c4a6e; font-weight: 600;">
-                        Scan using GCash, Maya, BDO, BPI, UnionBank, or any QR Ph app
-                    </div>
-                    <div class="pos-qr-frame">
-                        @if($hasCustomQrPhImage)
-                            <img src="{{ asset('images/qrph-merchant.png') }}" alt="Merchant QR Ph Code">
-                        @else
-                            <div id="posQrCodeCanvas"></div>
-                        @endif
-                    </div>
-                    <div id="posQrAmountNote" style="font-size: 0.9rem; font-weight: 700; color: #0f172a;"></div>
-                    <div style="font-size: 0.78rem; color: #475569; margin-top: 0.25rem;">
-                        After the customer completes the scan, enter their confirmation reference number below.
-                    </div>
-                </div>
-
-                <div style="margin-top: 1rem;">
-                    <label for="posAmountInput" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">
-                        Amount Tendered (₱)
-                    </label>
-                    <input
-                        id="posAmountInput"
-                        name="amount_received"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        class="form-control"
-                        placeholder="Enter amount received"
-                        required
-                    >
-
-                    <div id="posQuickCashWrap" class="pos-quick-cash">
-                        <button type="button" class="pos-bill-btn" data-bill="exact">Exact</button>
-                        <button type="button" class="pos-bill-btn" data-bill="100">₱100</button>
-                        <button type="button" class="pos-bill-btn" data-bill="200">₱200</button>
-                        <button type="button" class="pos-bill-btn" data-bill="500">₱500</button>
-                        <button type="button" class="pos-bill-btn" data-bill="1000">₱1,000</button>
-                        <button type="button" class="pos-bill-btn" data-bill="2000">₱2,000</button>
-                    </div>
-                </div>
-
-                <div id="posReferenceWrap" style="margin-top: 1rem; display: none;">
-                    <label id="posReferenceLabel" for="posReferenceInput" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">
-                        Reference Number
-                    </label>
-                    <input
-                        id="posReferenceInput"
-                        name="reference_number"
-                        type="text"
-                        maxlength="100"
-                        class="form-control"
-                        placeholder="Enter reference number"
-                    >
-                </div>
-
-                <div id="posStatusBox" class="pos-status-box pos-status-info">
-                    Enter cash tendered to compute change.
-                </div>
-            </div>
-
-            <div class="pos-modal-footer">
-                <button type="button" id="posModalCancelBtn" class="ti-btn ti-btn-secondary">Cancel</button>
-                <button type="submit" id="posSubmitBtn" class="ti-btn ti-btn-success">Confirm Payment</button>
-            </div>
-        </form>
     </div>
-</div>
+</section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const modal = document.getElementById('posPaymentModal');
-    const form = document.getElementById('posPaymentForm');
-    const methodInput = document.getElementById('posMethodInput');
-    const amountInput = document.getElementById('posAmountInput');
-    const refWrap = document.getElementById('posReferenceWrap');
-    const refLabel = document.getElementById('posReferenceLabel');
-    const refInput = document.getElementById('posReferenceInput');
-    const quickCashWrap = document.getElementById('posQuickCashWrap');
-    const qrWrap = document.getElementById('posQrPhWrap');
-    const qrCanvas = document.getElementById('posQrCodeCanvas');
-    const qrAmountNote = document.getElementById('posQrAmountNote');
-    const statusBox = document.getElementById('posStatusBox');
-    const submitBtn = document.getElementById('posSubmitBtn');
-    const totalDisplay = document.getElementById('posTotalDisplay');
-    const orderNumDisplay = document.getElementById('posOrderNumberDisplay');
-    const metaDisplay = document.getElementById('posModalMeta');
-    const methodButtons = Array.from(document.querySelectorAll('.pos-method-btn'));
-    const billButtons = Array.from(document.querySelectorAll('.pos-bill-btn'));
-    const merchantName = @json(config('app.name', 'Restaurant POS'));
-
-    let currentTotal = 0;
-    let currentOrderNumber = '';
-    let selectedConfig = {
-        method: 'cash',
-        label: 'Cash',
-        exact: false,
-        requiresRef: false,
-        showsQr: false,
-        refLabel: '',
-        refPlaceholder: ''
-    };
-
-    function formatPeso(value) {
-        return '₱' + Number(value).toLocaleString('en-PH', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-    }
-
-    function renderQrPhCode() {
-        qrAmountNote.textContent = 'Pay Exact Amount: ' + formatPeso(currentTotal) + ' • ' + currentOrderNumber;
-
-        if (!qrCanvas) {
-            return;
-        }
-
-        qrCanvas.innerHTML = '';
-
-        const qrPayload = [
-            'QRPH-PAYMENT',
-            'Merchant: ' + merchantName,
-            'Order: ' + currentOrderNumber,
-            'Amount: PHP ' + currentTotal.toFixed(2)
-        ].join('\n');
-
-        if (typeof window.QRCode === 'function') {
-            new window.QRCode(qrCanvas, {
-                text: qrPayload,
-                width: 180,
-                height: 180,
-                colorDark: '#0f172a',
-                colorLight: '#ffffff',
-                correctLevel: window.QRCode.CorrectLevel.M
-            });
-        } else {
-            const img = document.createElement('img');
-            img.alt = 'QR Ph Payment Code';
-            img.width = 180;
-            img.height = 180;
-            img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(qrPayload);
-            qrCanvas.appendChild(img);
-        }
-    }
-
-    function updateStatus() {
-        const received = parseFloat(amountInput.value);
-
-        if (selectedConfig.exact) {
-            statusBox.className = 'pos-status-box pos-status-info';
-            statusBox.textContent = selectedConfig.label + ' settles exact total (' + formatPeso(currentTotal) + '). Enter ' + selectedConfig.refLabel.toLowerCase() + ' to complete.';
-            submitBtn.disabled = false;
-            return;
-        }
-
-        if (isNaN(received) || received <= 0) {
-            statusBox.className = 'pos-status-box pos-status-info';
-            statusBox.textContent = 'Enter cash received or click a quick bill amount.';
-            submitBtn.disabled = true;
-            return;
-        }
-
-        const diff = Math.round((received - currentTotal) * 100) / 100;
-
-        if (diff < 0) {
-            statusBox.className = 'pos-status-box pos-status-short';
-            statusBox.textContent = 'Insufficient cash — short by ' + formatPeso(Math.abs(diff));
-            submitBtn.disabled = true;
-        } else {
-            statusBox.className = 'pos-status-box pos-status-ok';
-            statusBox.textContent = 'Change Due: ' + formatPeso(diff);
-            submitBtn.disabled = false;
-        }
-    }
-
-    function selectMethod(btn) {
-        methodButtons.forEach((b) => b.classList.remove('is-active'));
-        btn.classList.add('is-active');
-
-        selectedConfig = {
-            method: btn.dataset.method,
-            label: btn.dataset.label,
-            exact: btn.dataset.exact === '1',
-            requiresRef: btn.dataset.requiresRef === '1',
-            showsQr: btn.dataset.showsQr === '1',
-            refLabel: btn.dataset.refLabel || 'Reference Number',
-            refPlaceholder: btn.dataset.refPlaceholder || ''
-        };
-
-        methodInput.value = selectedConfig.method;
-
-        if (selectedConfig.showsQr) {
-            qrWrap.style.display = 'block';
-            renderQrPhCode();
-        } else {
-            qrWrap.style.display = 'none';
-        }
-
-        if (selectedConfig.exact) {
-            amountInput.value = currentTotal.toFixed(2);
-            amountInput.readOnly = true;
-            quickCashWrap.style.display = 'none';
-        } else {
-            amountInput.readOnly = false;
-            amountInput.value = '';
-            quickCashWrap.style.display = 'flex';
-        }
-
-        if (selectedConfig.requiresRef) {
-            refWrap.style.display = 'block';
-            refLabel.textContent = selectedConfig.refLabel;
-            refInput.placeholder = selectedConfig.refPlaceholder;
-            refInput.required = true;
-            refInput.focus();
-        } else {
-            refWrap.style.display = 'none';
-            refInput.required = false;
-            refInput.value = '';
-            amountInput.focus();
-        }
-
-        updateStatus();
-    }
-
-    function openModal(triggerBtn) {
-        currentTotal = parseFloat(triggerBtn.dataset.total || '0');
-        currentOrderNumber = triggerBtn.dataset.orderNumber || '';
-        form.action = triggerBtn.dataset.payUrl;
-        orderNumDisplay.textContent = currentOrderNumber;
-        metaDisplay.textContent = triggerBtn.dataset.customer + ' • ' + triggerBtn.dataset.orderType;
-        totalDisplay.textContent = formatPeso(currentTotal);
-
-        const defaultCashBtn = methodButtons.find((b) => b.dataset.method === 'cash') || methodButtons[0];
-        if (defaultCashBtn) {
-            selectMethod(defaultCashBtn);
-        }
-
-        modal.classList.add('is-open');
-        modal.setAttribute('aria-hidden', 'false');
-    }
-
-    function closeModal() {
-        modal.classList.remove('is-open');
-        modal.setAttribute('aria-hidden', 'true');
-    }
-
-    document.querySelectorAll('.open-pos-pay-btn').forEach((btn) => {
-        btn.addEventListener('click', () => openModal(btn));
-    });
-
-    methodButtons.forEach((btn) => {
-        btn.addEventListener('click', () => selectMethod(btn));
-    });
-
-    billButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            if (selectedConfig.exact) return;
-            const bill = btn.dataset.bill;
-            amountInput.value = bill === 'exact' ? currentTotal.toFixed(2) : Number(bill).toFixed(2);
-            updateStatus();
-        });
-    });
-
-    amountInput.addEventListener('input', updateStatus);
-
-    document.getElementById('posModalCloseBtn').addEventListener('click', closeModal);
-    document.getElementById('posModalCancelBtn').addEventListener('click', closeModal);
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) closeModal();
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
-    });
-});
-</script>
+@if($selected)
+    @include('restaurant.partials.order-dialog', ['order' => $selected, 'availableStatuses' => $service->nextStatuses($selected, auth()->user())])
+@endif
 @endsection
+@includeWhen(request()->header('X-Workspace-Scope') !== 'orders', 'layouts.restaurant')

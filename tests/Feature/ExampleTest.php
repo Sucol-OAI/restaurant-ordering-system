@@ -1,7 +1,7 @@
 <?php
 
-it('returns a successful response', function () {
+it('directs visitors to the staff sign-in screen', function () {
     $response = $this->get('/');
 
-    $response->assertStatus(200);
+    $response->assertRedirect(route('login'));
 });

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,8 +26,31 @@ class MenuItem extends Model
         return $this->belongsTo(Category::class);
     }
 
+    public function isOrderable(): bool
+    {
+        return $this->is_available && $this->category->is_active;
+    }
+
+    #[Scope]
+    protected function orderable(Builder $query, bool $available = true): void
+    {
+        if ($available) {
+            $query->where('is_available', true)->whereRelation('category', 'is_active', true);
+
+            return;
+        }
+
+        $query->where(fn (Builder $match) => $match->where('is_available', false)
+            ->orWhereRelation('category', 'is_active', false));
+    }
+
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function variants(): HasMany
+    {
+        return $this->hasMany(MenuItemVariant::class);
     }
 }

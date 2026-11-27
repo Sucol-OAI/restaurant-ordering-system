@@ -7,7 +7,9 @@ use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AuthenticatedSessionController extends Controller
 {
@@ -28,7 +30,30 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        $intended = $request->session()->pull('url.intended');
+        if ($request->user()->isKitchenStaff()) {
+            return redirect()->route('kitchen.dashboard');
+        }
+
+        if (is_string($intended) && str_starts_with($intended, $request->getSchemeAndHttpHost().'/')) {
+            $path = substr($intended, strlen($request->getSchemeAndHttpHost()));
+            if (! str_starts_with($path, '//') && ! str_contains($path, '\\')) {
+                try {
+                    $route = Route::getRoutes()->match(Request::create($intended, 'GET'));
+                    foreach ($route->gatherMiddleware() as $middleware) {
+                        if (str_starts_with($middleware, 'role:') && ! in_array($request->user()->role, explode(',', substr($middleware, 5)), true)) {
+                            return redirect()->route('dashboard');
+                        }
+                    }
+
+                    return redirect()->to($intended);
+                } catch (HttpExceptionInterface) {
+                    // An expired intended page should return the staff member to the dashboard.
+                }
+            }
+        }
+
+        return redirect()->route('dashboard');
     }
 
     /**

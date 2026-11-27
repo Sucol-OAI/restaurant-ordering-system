@@ -1,0 +1,28 @@
+.deletion-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mod-heading .deletion-actions { justify-content: end; }
+.deletion-actions .button { white-space: normal; }
+.deletion-count { display: inline-grid; place-items: center; min-width: 1.5em; padding-inline: .35em; border-radius: 5px; background: var(--raised); font-weight: 700; font-variant-numeric: tabular-nums; }
+.deletion-count[hidden] { display: none; }
+.deletion-state header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.deletion-state .account-form-actions { margin-top: 14px; }
+.deletion-state > p, .deletion-history { margin-top: 12px; }
+.deletion-history summary { cursor: pointer; width: fit-content; }
+.deletion-facts, .deletion-list { margin: 12px 0; padding: 0; }
+.deletion-facts div { display: grid; grid-template-columns: minmax(6.5rem, .65fr) minmax(0, 1fr); gap: 4px 12px; padding-block: 9px; border-bottom: 1px solid var(--line); }
+.deletion-facts div:last-child { border-bottom: 0; }
+.deletion-facts dt { color: var(--muted); }
+.deletion-facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.deletion-form textarea { width: 100%; min-height: 80px; resize: vertical; }
+.deletion-list { list-style: none; }
+.deletion-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 12px; border-top: 1px solid var(--line); }
+.deletion-list li > div { display: grid; justify-items: start; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.deletion-list p { margin: 0; }
+.deletion-actions a[aria-current="page"] { background: var(--raised); border-color: var(--control-line); font-weight: 700; }
+.deletion-review-actions { justify-content: end; margin-top: 12px; }
+.deletion-empty { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+#deletion-admin-dialog [data-deletion-feedback]:not([hidden]) { margin-block-end: 12px; }
+@media (max-width: 550px) {
+    .mod-heading .deletion-actions { justify-content: start; }
+    .deletion-facts div, .deletion-list li { grid-template-columns: minmax(0, 1fr); }
+    .deletion-list li > .button { justify-self: start; }
+}

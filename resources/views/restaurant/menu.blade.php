@@ -1,232 +1,147 @@
-@extends('layouts.master')
-
+@extends('layouts.restaurant')
 @section('title', 'Menu Items')
 
 @section('contents')
-    @php
-        $submittedForm = old('_menu_form');
-        $editFormHasErrors = $errors->any() && $items->contains(fn ($item) => $submittedForm === 'menu-edit-'.$item->id);
-    @endphp
-
-    <style>
-        @media (min-width: 768px) {
-            .menu-item-fields {
-                grid-template-columns: repeat(6, minmax(0, 1fr));
-            }
-        }
-
-        .menu-image-frame {
-            display: grid;
-            flex: none;
-            place-items: center;
-            width: 3rem;
-            height: 3rem;
-            overflow: hidden;
-            border-radius: .5rem;
-            background: rgb(var(--default-background));
-            color: rgb(var(--text-muted));
-        }
-
-        .menu-image-frame img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .menu-item-copy {
-            min-width: 8rem;
-            max-width: 28rem;
-            overflow-wrap: anywhere;
-        }
-
-        .menu-edit-dialog {
-            position: fixed;
-            inset: 0;
-            width: min(44rem, calc(100% - 2rem));
-            max-height: calc(100dvh - 2rem);
-            margin: auto;
-            padding: 0;
-            border-radius: .625rem;
-            background: transparent;
-            color: inherit;
-        }
-
-        .menu-edit-dialog::backdrop {
-            background: rgb(15 23 42 / .6);
-        }
-
-        .menu-edit-dialog .box {
-            margin-bottom: 0;
-        }
-    </style>
-
-    <div class="page-header-breadcrumb mb-4">
-        <h1 class="text-xl font-semibold">Menu Items</h1>
-    </div>
-
-    @unless($editFormHasErrors || ($errors->any() && $submittedForm === 'menu-create'))
-        @include('restaurant.partials.alerts')
-    @endunless
-
-    <section class="box" aria-labelledby="menu-create-heading">
-        <div class="box-header">
-            <h2 class="box-title" id="menu-create-heading">Add Menu Item</h2>
-        </div>
-        <div class="box-body">
-            @if($categories->isEmpty())
-                <p class="mb-3 text-textmuted">A category is required before you can add a menu item.</p>
-            @endif
-
-            @include('restaurant.partials.menu-item-form', ['item' => null])
-        </div>
-    </section>
-
-    <section class="box" aria-label="Menu item list">
-        <div class="box-header">
-            <form method="GET" action="{{ route('restaurant.menu') }}" class="flex flex-wrap items-center gap-2">
-                <div>
-                    <label for="menu-search" class="sr-only">Search menu items</label>
-                    <input id="menu-search" type="search" name="search" value="{{ request('search') }}"
-                        placeholder="Search menu items" class="form-control">
-                </div>
-                <button type="submit" class="ti-btn ti-btn-secondary">Search</button>
-                @if(request()->filled('search'))
-                    <a href="{{ route('restaurant.menu') }}" class="ti-btn ti-btn-light">Clear search</a>
-                @endif
-            </form>
-        </div>
-        <div class="box-body">
-            <div class="overflow-x-auto">
-                <table class="table">
-                    <thead>
+<section class="mod-workspace mod-menu management-list" aria-labelledby="mod-menu-title">
+    <header class="mod-heading">
+        <div><h1 id="mod-menu-title">Menu Items</h1><p>Manage the dishes and drinks available for ordering.</p></div>
+        <button class="button button-primary" type="button" data-dialog-open="menu-create" aria-haspopup="dialog" @disabled($categories->isEmpty())><x-restaurant-icon name="plus" /> Add Menu Item</button>
+    </header>
+    @if($categories->isEmpty())
+        <p class="mod-review-note">A category is required before adding menu items. <a href="{{ route('restaurant.categories') }}">Add a category</a></p>
+    @endif
+    @unless(old('_menu_form'))<x-restaurant-errors />@endunless
+    <form class="mod-menu-toolbar mod-toolbar" aria-label="Menu filters" method="GET" action="{{ route('restaurant.menu') }}">
+        <label class="mod-search">
+            <x-restaurant-icon name="search" />
+            <span class="sr-only">Search menu items</span>
+            <input name="search" type="search" placeholder="Search by item name" value="{{ request('search') }}" maxlength="150" data-submit-search>
+        </label>
+        <label class="mod-filter-field"><span>Sort by</span>
+            <select name="sort" data-submit-change>
+                @foreach(['recent' => 'Recently added', 'name' => 'Item name', 'price-asc' => 'Price low to high', 'price-desc' => 'Price high to low'] as $value => $label)
+                    <option value="{{ $value }}" @selected(request('sort', 'recent') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+        <details class="mod-filter-toggle">
+            <summary><x-restaurant-icon name="filter" /> Filters</summary>
+            <div class="mod-filter-controls">
+                <label class="mod-filter-field"><span>Category</span><select name="category">
+                    <option value="">All categories</option>
+                    @foreach($categories as $category)<option value="{{ $category->id }}" @selected(request('category') == $category->id)>{{ $category->category_name }}</option>@endforeach
+                </select></label>
+                <label class="mod-filter-field"><span>Availability</span><select name="availability">
+                    <option value="">All statuses</option>
+                    <option value="1" @selected(request('availability') === '1')>Available</option>
+                    <option value="0" @selected(request('availability') === '0')>Unavailable</option>
+                </select></label>
+                <p class="management-filter-summary">Apply to update category and availability.</p>
+                <button class="button button-primary" type="submit">Apply filters</button>
+            </div>
+        </details>
+        <a class="button button-secondary mod-clear-button" href="{{ route('restaurant.menu') }}">Clear filters</a>
+    </form>
+    <p class="management-filter-summary" role="status">{{ $items->total() }} {{ Str::plural('item', $items->total()) }}</p>
+    @if($items->isNotEmpty())
+        <div class="mod-surface">
+            <div class="mod-table-wrap"><table class="mod-table mod-menu-table">
+                <caption class="sr-only">Menu items</caption><colgroup><col><col><col><col><col></colgroup>
+                <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col" class="mod-amount">Price</th><th scope="col">Availability</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                    @foreach($items as $item)
                         <tr>
-                            <th scope="col">Item</th>
-                            <th scope="col">Category</th>
-                            <th scope="col">Price</th>
-                            <th scope="col">Availability</th>
-                            <th scope="col">Actions</th>
+                            <th scope="row">@include('restaurant.partials.menu-name')</th>
+                            <td>{{ $item->category->category_name }}</td>
+                            <td class="mod-amount">@include('restaurant.partials.menu-price')</td>
+                            <td><x-restaurant-status :name="$item->isOrderable() ? 'available' : 'unavailable'" /></td>
+                            <td>@include('restaurant.partials.menu-actions', ['suffix' => 'table'])</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($items as $item)
-                            <tr>
-                                <td>
-                                    <div class="flex items-center gap-3">
-                                        <span class="menu-image-frame" aria-hidden="true">
-                                            @if($item->image_url)
-                                                <img src="{{ $item->image_url }}" alt="" loading="lazy" width="48" height="48">
-                                            @else
-                                                <i class="ri-image-line text-xl"></i>
-                                            @endif
-                                        </span>
-                                        <div class="menu-item-copy">
-                                            <span class="font-semibold">{{ $item->name }}</span>
-                                            @if($item->description)
-                                                <p class="text-sm text-textmuted">{{ $item->description }}</p>
-                                            @endif
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>{{ $item->category->category_name }}</td>
-                                <td class="whitespace-nowrap">₱{{ number_format($item->price, 2) }}</td>
-                                <td>
-                                    <span @class(['badge', 'bg-success/10 text-success' => $item->is_available, 'bg-light text-textmuted' => !$item->is_available])>
-                                        {{ $item->is_available ? 'Available' : 'Unavailable' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <button type="button" class="ti-btn ti-btn-primary"
-                                            data-menu-dialog-open="menu-edit-dialog-{{ $item->id }}"
-                                            aria-label="Edit {{ $item->name }}" aria-haspopup="dialog">Edit</button>
+                    @endforeach
+                </tbody>
+            </table></div>
+            <ul class="mod-menu-grid" aria-label="Menu items">
+                @foreach($items as $item)
+                    <li><article class="mod-menu-card"><div class="mod-menu-card-body">
+                        <div class="mod-menu-card-overview"><span>{{ $item->category->category_name }}</span><x-restaurant-status :name="$item->isOrderable() ? 'available' : 'unavailable'" /></div>
+                        @include('restaurant.partials.menu-name', ['card' => true])
+                        <div class="mod-menu-card-actions"><div>@include('restaurant.partials.menu-price')</div>
+                            @include('restaurant.partials.menu-actions', ['suffix' => 'card'])
+                        </div>
+                    </div></article></li>
+                @endforeach
+            </ul>
+            <x-restaurant-pagination :records="$items" label="items" />
+        </div>
+    @else
+        <div class="mod-empty"><x-restaurant-icon name="menu" :size="24" />
+            <h2>{{ request()->hasAny(['search', 'category', 'availability']) ? 'No matching menu items' : 'No menu items yet' }}</h2>
+            <p>{{ request()->hasAny(['search', 'category', 'availability']) ? 'Try another name or clear the category and availability filters.' : 'Add a menu item to make it available to the ordering workspace.' }}</p>
+        </div>
+    @endif
+</section>
 
-                                        <form method="POST" action="{{ route('restaurant.menu.toggle', $item) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit" class="ti-btn ti-btn-secondary whitespace-nowrap"
-                                                aria-label="Mark {{ $item->name }} {{ $item->is_available ? 'unavailable' : 'available' }}">
-                                                {{ $item->is_available ? 'Mark unavailable' : 'Mark available' }}
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="text-center text-textmuted">
-                                    {{ request()->filled('search') ? 'No menu items match your search.' : 'No menu items yet.' }}
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            @if($items->hasPages())
-                <div class="mt-3">{{ $items->links() }}</div>
+@include('restaurant.partials.menu-item-form', ['item' => null])
+@foreach($items as $item)
+    @include('restaurant.partials.menu-item-form')
+    <x-restaurant-dialog :id="'menu-view-'.$item->id" :title="$item->name" :caption="$item->category->category_name.' · Menu item'" class="catalog-record-dialog" hide-footer>
+        <div class="catalog-detail-grid">
+            <section class="catalog-section"><h3>Item photo</h3>
+                @include('restaurant.partials.menu-photo', ['wrapper' => 'mod-staged-photo catalog-preview'])
+                <p class="muted">{{ $item->image_url ? 'Saved catalog photo' : 'No saved photo' }}</p>
+            </section>
+            <section class="catalog-section">
+                <h3>Catalog information</h3>
+                <dl class="catalog-variants catalog-properties">
+                    <div><dt>Category</dt><dd>{{ $item->category->category_name }}</dd></div>
+                    <div><dt>Base price</dt><dd>₱{{ number_format($item->price, 2) }}</dd></div>
+                    <div><dt>Availability</dt><dd><x-restaurant-status :name="$item->isOrderable() ? 'available' : 'unavailable'" /></dd></div>
+                </dl>
+                <h4>Description</h4><p>{{ $item->description ?: 'No description' }}</p>
+                @unless($item->category->is_active)<p class="muted">This item’s category is inactive.</p>@endunless
+                <form method="POST" action="{{ route('restaurant.menu.toggle', $item) }}">
+                    @csrf @method('PATCH')
+                    <button class="button button-secondary" type="submit">{{ $item->is_available ? 'Mark unavailable' : 'Mark available' }}</button>
+                </form>
+            </section>
+            @if($item->variants->isNotEmpty())
+                <section class="catalog-section catalog-editor-options catalog-span">
+                    <h3>Size options</h3>
+                    <p class="muted">Each size uses its own price in Create Order.</p>
+                    <dl class="catalog-variants">
+                        @foreach($item->variants as $variant)
+                            <div><dt>{{ $variant->label }}</dt><dd>₱{{ number_format($variant->price, 2) }}</dd></div>
+                        @endforeach
+                    </dl>
+                </section>
             @endif
         </div>
-    </section>
-
-    @foreach($items as $item)
-        <dialog id="menu-edit-dialog-{{ $item->id }}" class="menu-edit-dialog"
-            aria-labelledby="menu-edit-heading-{{ $item->id }}"
-            @if($editFormHasErrors && $submittedForm === 'menu-edit-'.$item->id) data-menu-dialog-resume @endif>
-            <div class="box">
-                <div class="box-header flex items-center justify-between gap-3">
-                    <h2 class="box-title" id="menu-edit-heading-{{ $item->id }}">Edit {{ $item->name }}</h2>
-                    <button type="button" class="ti-btn ti-btn-light" data-menu-dialog-close aria-label="Close edit menu item">
-                        Close
-                    </button>
-                </div>
-                <div class="box-body">
-                    @include('restaurant.partials.menu-item-form', ['item' => $item])
-                </div>
-            </div>
-        </dialog>
-    @endforeach
-
-    <script>
-        document.querySelectorAll('[data-menu-dialog-open]').forEach((button) => {
-            const dialog = document.getElementById(button.dataset.menuDialogOpen);
-            button.addEventListener('click', () => dialog.showModal());
-        });
-
-        document.querySelectorAll('[data-menu-dialog-close]').forEach((button) => {
-            button.addEventListener('click', () => button.closest('dialog').close());
-        });
-
-        document.querySelectorAll('[data-menu-image-input]').forEach((input) => {
-            const form = input.form;
-            const preview = form.querySelector('[data-menu-image-preview]');
-            const placeholder = form.querySelector('[data-menu-image-placeholder]');
-            const savedSource = preview.getAttribute('src');
-            let objectUrl;
-
-            const updatePreview = (file) => {
-                if (objectUrl) {
-                    URL.revokeObjectURL(objectUrl);
-                }
-
-                objectUrl = file?.type.startsWith('image/') ? URL.createObjectURL(file) : null;
-                const source = objectUrl || savedSource;
-
-                if (source) {
-                    preview.src = source;
-                } else {
-                    preview.removeAttribute('src');
-                }
-
-                preview.hidden = !source;
-                placeholder.hidden = Boolean(source);
-            };
-
-            input.addEventListener('change', () => updatePreview(input.files[0]));
-            form.closest('dialog')?.addEventListener('close', () => {
-                form.reset();
-                updatePreview(null);
-            });
-        });
-
-        document.querySelector('[data-menu-dialog-resume]')?.showModal();
-    </script>
+        @if($item->order_items_exists || auth()->user()->isAdmin())
+            <section class="catalog-section catalog-delete">
+                <h3>Delete menu item</h3>
+                <p class="muted">{{ $item->order_items_exists
+                    ? 'This item appears in existing orders. Keep it in the catalog and mark it unavailable to stop new orders.'
+                    : 'Permanently remove this item from the catalog.' }}</p>
+            </section>
+        @endif
+        <div class="catalog-footer">
+            <button class="button button-secondary" type="button" data-dialog-close>Close</button>
+            @if(auth()->user()->isAdmin() && !$item->order_items_exists)
+                <button class="button button-danger" type="button" data-dialog-open="menu-delete-{{ $item->id }}" data-dialog-replace>Delete item</button>
+            @endif
+            <button class="button button-primary" type="button" data-dialog-open="menu-edit-{{ $item->id }}" data-dialog-replace><x-restaurant-icon name="edit" :size="17" /> Edit Menu</button>
+        </div>
+    </x-restaurant-dialog>
+    @if(auth()->user()->isAdmin() && !$item->order_items_exists)
+        <x-restaurant-dialog :id="'menu-delete-'.$item->id" title="Delete menu item?" width="compact">
+            <p>{{ $item->name }} will be removed from the menu.</p>
+            <x-slot:footer>
+                <button class="button button-secondary" type="button" data-dialog-close>Cancel</button>
+                <form method="POST" action="{{ route('restaurant.menu.delete', $item) }}">@csrf @method('DELETE')
+                    <button class="button button-danger" type="submit">Delete</button>
+                </form>
+            </x-slot:footer>
+        </x-restaurant-dialog>
+    @endif
+@endforeach
 @endsection

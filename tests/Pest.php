@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +48,23 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function awaitMysqlLockWait(Connection $database, int $ownerConnection): int
+{
+    $deadline = microtime(true) + 20;
+    do {
+        $contender = $database->selectOne('SELECT waiter.PROCESSLIST_ID AS connection_id
+            FROM performance_schema.data_lock_waits AS waits
+            JOIN performance_schema.threads AS waiter ON waiter.THREAD_ID = waits.REQUESTING_THREAD_ID
+            JOIN performance_schema.threads AS blocker ON blocker.THREAD_ID = waits.BLOCKING_THREAD_ID
+            WHERE blocker.PROCESSLIST_ID = ?
+            LIMIT 1', [$ownerConnection]);
+        if ($contender?->connection_id !== null) {
+            return (int) $contender->connection_id;
+        }
+        usleep(25_000);
+    } while (microtime(true) < $deadline);
+
+    throw new RuntimeException('MySQL did not observe a contender waiting on the test transaction.');
 }
