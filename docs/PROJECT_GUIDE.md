@@ -103,7 +103,7 @@ Example: `POST /orders` is routed to `RestaurantController::createOrder()`. The 
 Explain that reports help the owner understand sales performance and which menu items sell most.
 
 ## 9. Testing checklist before defense
-Run `php artisan test`. The starter unit tests cover order calculation, invalid quantity, cash change, insufficient cash, and missing GCash reference. Add feature tests for the remaining workflows, then manually verify:
+Run the [automated tests](../README.md#automated-tests), including the isolated MySQL tests before final verification. Use the checklist for the manual demonstration:
 - Admin can access admin pages; cashier receives 403 on admin-only pages.
 - Cashier can create an order with multiple items.
 - Empty order, unavailable item, and zero quantity are rejected.
@@ -116,7 +116,7 @@ Run `php artisan test`. The starter unit tests cover order calculation, invalid 
 - Pagination and search work.
 - Deactivated staff cannot log in.
 
-Add automated Pest/PHPUnit tests for these rules and record actual test results. Do not claim tests passed until the group runs them.
+Record the tests and demonstration checks you actually run.
 
 ## 10. UML deliverables
 - **ERD:** show all seven tables, primary keys, foreign keys, relationships, and cardinalities.
@@ -143,5 +143,5 @@ Likely questions:
 ## 12. Academic integrity and group contribution
 The assignment requires verifiable individual contributions in Git history. Divide work, commit under each member's own account, and make sure every member understands the overall system. Disclose AI assistance if your instructor's policy requires it. Do not present generated code as work nobody reviewed; test it, understand it, and be ready to explain and modify it.
 
-## 13. Current development accounts
-The seeder creates `admin@restaurant.test` and `cashier@restaurant.test`, both with password `password`. These are for local development only. Change them before sharing or deploying the app.
+## 13. Local installation and staff accounts
+Follow the [local setup instructions](../README.md) using a new empty MySQL database. For a disposable demo, seed sample data and run the explicit demo staff seeder described there. For a fresh non-demo installation, bootstrap the first Admin from the terminal.
