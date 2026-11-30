@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountDeletionRequestController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrderActionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\RestaurantTableController;
@@ -30,6 +31,8 @@ Route::middleware(['auth', 'role:'.implode(',', array_keys(User::ROLE_LABELS))])
     Route::get('/kitchen/dashboard', [KitchenController::class, 'dashboard'])->middleware('role:kitchen_staff')->name('kitchen.dashboard');
     Route::prefix('kitchen')->name('kitchen.')->middleware('role:'.implode(',', User::PREPARATION_ROLES))->group(function () {
         Route::get('/kds', [KitchenController::class, 'board'])->name('kds');
+        Route::get('/reports', [RestaurantController::class, 'reports'])->name('restaurant.reports');
+        Route::get('/reports/print', [RestaurantController::class, 'printReports'])->name('restaurant.reports.print');
         Route::get('/orders', [KitchenController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order:order_number}', [KitchenController::class, 'show'])->name('orders.show');
         Route::patch('/orders/{order:order_number}/preparation', [KitchenController::class, 'prepare'])->name('orders.prepare');
@@ -59,8 +62,8 @@ Route::middleware(['auth', 'role:'.implode(',', array_keys(User::ROLE_LABELS))])
         Route::post('/tables', [RestaurantTableController::class, 'store'])->name('restaurant.tables.store');
         Route::patch('/tables/{table}', [RestaurantTableController::class, 'update'])->name('restaurant.tables.update');
         Route::patch('/tables/{table}/activation', [RestaurantTableController::class, 'activation'])->name('restaurant.tables.activation');
-        Route::get('/reports', [RestaurantController::class, 'reports'])->name('restaurant.reports');
-        Route::get('/reports/print', [RestaurantController::class, 'printReports'])->name('restaurant.reports.print');
+        Route::get('/order-actions', [OrderActionController::class, 'index'])->name('restaurant.order-actions');
+        Route::post('/order-actions/{orderAction}/decision', [OrderActionController::class, 'decide'])->middleware('throttle:15,1,pos-approvals')->name('restaurant.order-actions.decide');
         Route::get('/activity-logs', [RestaurantController::class, 'logs'])->name('restaurant.logs');
         Route::get('/menu', [RestaurantController::class, 'menu'])->name('restaurant.menu');
         Route::post('/menu', [RestaurantController::class, 'saveMenu'])->name('restaurant.menu.store');
@@ -72,11 +75,15 @@ Route::middleware(['auth', 'role:'.implode(',', array_keys(User::ROLE_LABELS))])
         Route::get('/tables', [RestaurantTableController::class, 'index'])->name('restaurant.tables');
         Route::get('/workspace/tables', [WorkspaceSyncController::class, 'tables'])->name('workspace.tables');
         Route::patch('/tables/{table}/status', [RestaurantTableController::class, 'status'])->name('restaurant.tables.status');
+        Route::get('/reports', [RestaurantController::class, 'reports'])->name('restaurant.reports');
+        Route::get('/reports/print', [RestaurantController::class, 'printReports'])->name('restaurant.reports.print');
         Route::get('/orders', [RestaurantController::class, 'orders'])->name('restaurant.orders');
         Route::post('/orders', [RestaurantController::class, 'createOrder'])->name('restaurant.orders.store');
         Route::get('/orders/submission', [RestaurantController::class, 'savedSubmission'])->name('restaurant.orders.submission');
         Route::patch('/orders/{order}', [RestaurantController::class, 'updateOrder'])->name('restaurant.orders.update');
         Route::post('/orders/{order}/payment', [RestaurantController::class, 'pay'])->name('restaurant.orders.pay');
+        Route::post('/orders/{order}/actions', [OrderActionController::class, 'store'])->name('restaurant.order-actions.store');
+        Route::get('/orders/{order}/receipt', [RestaurantController::class, 'receipt'])->name('restaurant.orders.receipt');
     });
 });
 

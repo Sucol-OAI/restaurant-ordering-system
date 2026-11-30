@@ -33,11 +33,17 @@ class ActivityLogService
         ]);
     }
 
-    public function recordOrder(User $user, Order $order, string $event, string $description, ?string $previousStatus): void
+    public function recordOrder(User $user, Order $order, string $event, string $description, ?string $previousStatus, ?User $authorizer = null, array $details = [], ?int $initiatorId = null, ?string $initiatorName = null): void
     {
         ActivityLog::create([
             'user_id' => $user->id,
             'order_id' => $order->id,
+            'order_reference' => $order->order_number,
+            'authorizer_id' => $authorizer?->id,
+            'authorizer_name' => $authorizer?->name,
+            'initiator_id' => $initiatorId ?? $user->id,
+            'initiator_name' => $initiatorName ?? $user->name,
+            'action_details' => $details === [] ? null : $details,
             'actor_id' => $user->id,
             'actor_name' => $user->name,
             'actor_role' => $user->role,

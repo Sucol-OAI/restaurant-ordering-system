@@ -15,7 +15,11 @@
     $metrics = [
         ['Paid order value', '₱'.number_format($sales, 2), 'Paid '.$dayDescription, 'banknote'],
         ['Orders placed', $orders, $placedSubtitle, 'orders'],
+        ['Customers recorded', $customers, $ordersWithoutCustomerCount ? $ordersWithoutCustomerCount.' orders with no count' : $placedSubtitle, 'user'],
     ];
+    if ($refundValue > 0) {
+        $metrics[] = ['Net sales', '₱'.number_format($netSales, 2), 'Less ₱'.number_format($refundValue, 2).' in refunds', 'banknote'];
+    }
     if ($isManager) {
         $metrics[] = ['Pending orders', $activeStatuses['pending'] ?? 0, 'Awaiting preparation', 'clock'];
         $metrics[] = ['Completed orders', $completedOrders, 'Completed '.$dayDescription, 'check'];
@@ -150,7 +154,7 @@
                     @include('restaurant.partials.dashboard-order-card', ['order' => $order])
                 @empty<p class="dash-empty">No orders are ready to hand off.</p>@endforelse</div>
             </section>
-            <section class="dash-panel dash-cashier-flow"><h2>Taking payment</h2><ol><li>Open the order and check the amount due.</li><li>Record Cash or GCash for that order.</li><li>Check the saved result before moving on.</li></ol></section>
+            <section class="dash-panel dash-cashier-flow"><h2>Taking payment</h2><ol><li>Open the order and check the amount due.</li><li>Choose the payment method and record the confirmed transaction.</li><li>Check the saved result before moving on.</li></ol></section>
         </div>
     @endif
     <div class="dash-widgets" data-widgets>
@@ -171,7 +175,7 @@
                         <td class="dash-numeric">₱{{ number_format($order->total_amount, 2) }}</td>
                         <td><x-restaurant-status :name="$order->status" /></td>
                         <td><x-restaurant-status :name="$order->payment?->status ?? 'unpaid'" />
-                            @if($order->payment?->status === 'paid')<small>{{ $order->payment->payment_method === 'gcash' ? 'GCash' : 'Cash' }}</small>@endif
+                            @if($order->payment?->status === 'paid')<small>{{ $order->payment->methodLabel() }}</small>@endif
                         </td>
                         <td class="dash-order-action"><a class="button button-quiet dash-view-order" data-order-preview href="{{ $orderUrl }}" aria-label="View order {{ $order->order_number }}">View order</a></td>
                     </tr>
@@ -214,7 +218,7 @@
                                     @php($reference = $activityOrderNumbers->get($entry->id))
                                     <li><span class="dash-panel-icon" aria-hidden="true"><x-restaurant-icon name="activity" :size="16" /></span>
                                         <div><strong>{{ $activityLabels[$entry->action] ?? ($entry->description ?: Str::headline($entry->action)) }}</strong>
-                                            <p>{{ $entry->user?->name ?? 'System' }}@if($activityOrders->has($reference)) · <a class="dash-order-link" data-order-preview href="{{ route('restaurant.orders', ['order' => $activityOrders[$reference]]) }}">{{ $reference }}</a>@endif</p>
+                                            <p>{{ $entry->actor_name ?? $entry->user?->name ?? 'System' }}@if($activityOrders->has($reference)) · <a class="dash-order-link" data-order-preview href="{{ route('restaurant.orders', ['order' => $activityOrders[$reference]]) }}">{{ $reference }}</a>@endif</p>
                                         </div>
                                         <time datetime="{{ $entry->created_at->toIso8601String() }}">{{ \App\Services\RestaurantBusinessDay::local($entry->created_at)->format('g:i A') }}</time>
                                     </li>

@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\TerminalSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
-use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AuthenticatedSessionController extends Controller
@@ -16,9 +16,9 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): View
+    public function create(): Response
     {
-        return view('auth.login');
+        return response()->view('auth.login')->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -29,6 +29,7 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
+        TerminalSession::start($request);
 
         $intended = $request->session()->pull('url.intended');
         if ($request->user()->isKitchenStaff()) {
@@ -61,12 +62,20 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::guard('web')->logout();
+        TerminalSession::end($request);
 
-        $request->session()->invalidate();
+        return $request->input('terminal') === 'lock' ? redirect()->route('login') : redirect('/');
+    }
 
-        $request->session()->regenerateToken();
+    public function status(): Response
+    {
+        return response()->noContent();
+    }
 
-        return redirect('/');
+    public function activity(Request $request): Response
+    {
+        TerminalSession::touch($request);
+
+        return response()->noContent();
     }
 }

@@ -163,8 +163,8 @@ test('the print route keeps authentication and role checks and renders an empty 
     $url = route('restaurant.reports.print', ['from' => '2026-11-26', 'payment_page' => -1]);
     $this->get($url)->assertRedirect(route('login'));
     $cashier = User::factory()->create(['role' => 'cashier', 'status' => 'active']);
-    $this->actingAs($cashier)->get($url)->assertForbidden();
-    $this->get(route('restaurant.reports'))->assertForbidden();
+    $this->actingAs($cashier)->get($url)->assertOk()->assertViewHas('paidCount', 0);
+    $this->get(route('restaurant.reports'))->assertOk()->assertViewHas('paidCount', 0);
     $this->get(route('restaurant.logs'))->assertForbidden();
 
     $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);

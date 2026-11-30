@@ -25,5 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])->name('password.confirm');
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+    Route::get('session/status', [AuthenticatedSessionController::class, 'status'])->name('terminal.status');
+    Route::post('session/activity', [AuthenticatedSessionController::class, 'activity'])->name('terminal.activity');
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });

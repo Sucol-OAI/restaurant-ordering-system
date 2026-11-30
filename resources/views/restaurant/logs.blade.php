@@ -7,7 +7,7 @@
 @section('contents')
 @php
     $activityActions = \App\Models\ActivityLog::ACTION_DETAILS;
-    $roleNote = 'Role shows the staff member’s current account role. Their role at the time of the activity may differ.';
+    $roleNote = 'Role shows the role recorded when the action was taken, when available.';
     $description = auth()->user()->isAdmin()
         ? 'Review recorded staff actions.'
         : 'Review order, payment, and table activity.';
@@ -97,8 +97,8 @@
         @endphp
         <tr class="restaurant-responsive-row">
             <th scope="row" data-label="Date and time"><time datetime="{{ $event->created_at->toIso8601String() }}"><span>{{ $localTime->format('j M Y') }}</span><small>{{ $localTime->format('H:i:s') }}</small></time></th>
-            <td data-label="User">{{ $event->user?->name ?? 'Actor unavailable' }}</td>
-            <td data-label="Role" aria-describedby="activity-role-note" title="{{ $roleNote }}">{{ $event->user?->roleLabel() ?? '—' }}</td>
+            <td data-label="User">{{ $event->actor_name ?? $event->user?->name ?? 'Actor unavailable' }}</td>
+            <td data-label="Role" aria-describedby="activity-role-note" title="{{ $roleNote }}">{{ \App\Models\User::ROLE_LABELS[$event->actor_role] ?? $event->user?->roleLabel() ?? '—' }}</td>
             <td data-label="Action">{{ $action }}</td>
             <td data-label="Module">{{ $module }}</td>
             <td data-label="Description">
@@ -120,8 +120,13 @@
     @endphp
     <x-restaurant-dialog :id="'activity-details-'.$event->id" title="Activity Details" :caption="$action">
         <dl class="ov-info-list audit-detail">
-            <div><dt>User</dt><dd>{{ $event->user?->name ?? 'Actor unavailable' }}</dd></div>
-            <div><dt>Role</dt><dd aria-describedby="activity-role-note" title="{{ $roleNote }}">{{ $event->user?->roleLabel() ?? '—' }}</dd></div>
+            <div><dt>User</dt><dd>{{ $event->actor_name ?? $event->user?->name ?? 'Actor unavailable' }}</dd></div>
+            <div><dt>Role</dt><dd aria-describedby="activity-role-note" title="{{ $roleNote }}">{{ \App\Models\User::ROLE_LABELS[$event->actor_role] ?? $event->user?->roleLabel() ?? '—' }}</dd></div>
+            @if($event->actor_id)<div><dt>Staff ID</dt><dd>{{ $event->actor_id }}</dd></div>@endif
+            @if($event->initiator_id && $event->initiator_id !== $event->actor_id)<div><dt>Requested by</dt><dd>{{ $event->initiator_name }} · Staff #{{ $event->initiator_id }}</dd></div>@endif
+            @if($event->authorizer_id)<div><dt>Reviewed by</dt><dd>{{ $event->authorizer_name }} · Staff #{{ $event->authorizer_id }}</dd></div>@endif
+            @if(filled($event->action_details['reason'] ?? null))<div><dt>Reason</dt><dd>{{ $event->action_details['reason'] }}</dd></div>@endif
+            @include('restaurant.partials.order-action-impact', ['details' => $event->action_details])
             <div><dt>Action type</dt><dd>{{ $action }} <small>{{ $event->action }}</small></dd></div>
             <div><dt>Module</dt><dd>{{ $module }}</dd></div>
             <div><dt>Date and time</dt><dd><time datetime="{{ $event->created_at->toIso8601String() }}">{{ \App\Services\RestaurantBusinessDay::local($event->created_at)->format('Y-m-d H:i:s') }}</time></dd></div>

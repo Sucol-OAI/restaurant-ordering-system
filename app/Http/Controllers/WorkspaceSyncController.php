@@ -14,7 +14,7 @@ class WorkspaceSyncController extends Controller
     {
         $resources = $request->user()->isKitchenStaff() ? ['orders'] : ['orders', 'tables'];
 
-        return response()->json($revisions->versions($resources))->header('Cache-Control', 'no-store');
+        return response()->json($revisions->versionsFor($request->user(), $resources))->header('Cache-Control', 'no-store');
     }
 
     public function tables(Request $request, WorkspaceRevisionService $revisions): JsonResponse

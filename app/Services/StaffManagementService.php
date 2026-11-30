@@ -6,6 +6,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class StaffManagementService
 {
@@ -58,8 +59,12 @@ class StaffManagementService
             if ($roleChanged) {
                 $account->notifications()->reorder()->whereNull('audience_role')->update(['audience_role' => $oldRole]);
             }
+            if ($roleChanged) {
+                $account->setRememberToken(Str::random(60));
+            }
             $account->fill($attributes)->save();
             if ($roleChanged) {
+                $this->access->revokeSessions($account);
                 $this->activity->recordAccountAction($actor, $account, 'staff.role_changed',
                     change: $oldRoleLabel.' → '.$account->roleLabel());
                 $this->deletions->reviewerChanged($account);
