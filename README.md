@@ -22,11 +22,60 @@ Use PHP 8.3 or later with the MySQL PDO extension, Composer 2, MySQL 8.4, and No
 
 ## User Manual
 
-Task and What to do
-Sign in and update a profile	Open the app and sign in with an active staff account. Use My Profile to edit personal settings. Use the notification bell or Notifications for activity addressed to the account.
-Manage staff	As Admin or Manager, open Staff Accounts. Create or edit eligible accounts and use the status action to activate or deactivate them. Admin handles protected roles and account-deletion reviews.
-Maintain catalog and tables	Use Categories, Menu Items, and Tables. Add records, adjust prices and availability, and use filters to find records. Admin can delete eligible entries. Release occupied tables through the table controls once all their active orders are closed.
-Take an order	From Orders, open the new-order workspace. Choose Dine-in or Takeout. For Dine-in, select an eligible table. Select items, quantities, and any variants, then save. Open the order details to review the recorded total.
-Record payment	Open the saved order and choose the payment action. For Cash, enter the tender and verify the change. For GCash, enter the exact total and the payment reference. Confirm payment before sending the order through preparation.
-Prepare and hand off	Open the Kitchen Display System as Kitchen Staff, Admin, or Manager. Advance a paid order from Pending to Preparing, then Ready. Counter staff complete the order after handoff.
-Report and audit	As Admin or Manager, open Reports, apply dates, and choose Sales, Menu Performance, or Payments. Use Print report to open the printable view. Use Activity Trail to search or filter the logged events available to your role.
+The Restaurant Ordering and Management System helps staff manage dine-in and takeout orders, record payments, coordinate kitchen preparation, and review restaurant activity.
+
+### 1. Sign in
+
+1. Open the application and enter your staff email and password.
+2. Select **Sign in**. Your dashboard and navigation show the workspaces available to your role.
+3. Open **My Profile** to update your account details, or use **Notifications** to review activity addressed to you.
+
+| Role | Main responsibilities |
+| --- | --- |
+| Admin | Manage staff, catalog records, and tables. Review reports, the Activity Trail, and account-deletion requests. |
+| Manager | Oversee restaurant operations, manage eligible Cashier accounts, maintain the catalog, and review reports. |
+| Cashier | Take orders, record payments, complete customer handoffs, and manage table occupancy. |
+| Kitchen Staff | View the kitchen queue and update preparation status. |
+
+### 2. Set up the menu and tables
+
+1. Open **Categories** to create or update menu categories.
+2. Open **Menu Items** to add items, set prices, define size or other variants, and control availability.
+3. Open **Tables** to review table status. Authorized staff can add or edit table records and change their availability.
+4. Use search and filters to find records. If an item stops being offered, mark it unavailable so staff cannot add it to new orders.
+
+### 3. Create an order
+
+1. Open **Orders** and choose the new-order action.
+2. Select **Dine-in** or **Takeout**. For dine-in, choose an eligible table.
+3. Add menu items and quantities. Choose variants and enter preparation instructions when applicable.
+4. Review the items and total, then save the order.
+5. Open the saved order in **Orders** to review its details and track its status.
+
+### 4. Record a payment
+
+1. Open the saved order and choose its payment action.
+2. For **Cash**, enter the amount received and verify the change shown by the system.
+3. For **GCash**, confirm that the customer has made the transfer, then enter the exact order total and payment reference.
+4. Confirm the payment and check that it appears in the order details. The system records the GCash payment details. The customer makes the transfer separately.
+
+### 5. Prepare and hand off an order
+
+1. Open the **Kitchen Display System** to see the preparation queue.
+2. When work begins on a paid order, move it from **Pending** to **Preparing**.
+3. Once the items are ready for handoff, mark the order **Ready**.
+4. Counter staff mark the order **Completed** after handing it to the customer.
+5. For dine-in, release the table from **Tables** once the party has left and all active orders for that table are closed.
+
+### 6. Manage staff accounts
+
+1. Open **Staff Accounts** as an Admin or Manager.
+2. Create or edit an account within your role's permissions. Assign the appropriate role and activate or deactivate access as needed.
+3. Eligible staff can submit or withdraw an account-deletion request from their profile. Admin reviews these requests from **Staff Accounts**.
+
+### 7. Review reports and the Activity Trail
+
+1. Open **Reports** as an Admin or Manager.
+2. Set the date range and select **Sales**, **Menu Performance**, or **Payments**.
+3. Review the results and select **Print report** to open a printable view with the applied filters.
+4. Open **Activity Trail** to find logged actions such as order creation, payment recording, and status changes. Use the search and date filters to narrow the results.
