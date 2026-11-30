@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\KitchenReportService;
+use App\Services\OperationalReportPeriod;
 use App\Services\OrderService;
+use App\Services\RestaurantBusinessDay;
 use App\Services\WorkspaceRevisionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +20,12 @@ use InvalidArgumentException;
 
 class KitchenController extends Controller
 {
-    public function dashboard(): View
+    public function dashboard(Request $request, KitchenReportService $reports): View
     {
-        return view('restaurant.kitchen', ['onDashboard' => true]);
+        $today = RestaurantBusinessDay::date();
+        $preparedToday = $reports->summary($request->user(), new OperationalReportPeriod($today, $today));
+
+        return view('restaurant.kitchen', ['onDashboard' => true, 'preparedToday' => $preparedToday]);
     }
 
     public function board(): View

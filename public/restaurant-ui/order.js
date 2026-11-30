@@ -5,7 +5,17 @@
     const cents = value => Math.round((Number(value) || 0) * 100);
     const display = value => money.format(value / 100);
 
-    const savingQrPayments = new WeakSet();
+    const qrPayments = new Map();
+    const unknownPayment = 'We couldn’t confirm whether the payment was recorded. Open the order and check its payment status before trying again.';
+    const verificationRequired = 'Verify that the funds were received before recording payment.';
+    const paymentRejections = new Set([
+        'This order already has a payment record.',
+        'Cancelled orders cannot be paid.',
+        'Unsupported payment method.',
+        'An older QR checkout is still open. Ask an administrator to reconcile it before recording another payment.',
+        'The payment amount is outside the supported monetary range or precision.',
+        'The calculated payment or change exceeds the supported amount.',
+    ]);
 
     function refreshQr(fields, selected, label, total) {
         const note = fields.querySelector('[data-order-qr-note]');
@@ -43,50 +53,87 @@
         }
     }
 
-    async function saveQrPayment(form) {
-        if (savingQrPayments.has(form)) return;
+    function showQrPaymentState(form, { message, locked, recovery }) {
+        form.closest('dialog').querySelector('[form="record-payment-form"]').disabled = locked;
+        form.elements.namedItem('payment_method').disabled = locked;
+        const status = form.querySelector('[data-payment-status]');
+        if (status.textContent !== message) status.textContent = message;
+        form.querySelector('[data-payment-order-link]').hidden = !recovery;
+    }
 
-        const status = form.querySelector('[data-order-qr-status]');
-        const submit = form.closest('dialog').querySelector('[form="record-payment-form"]');
-        const paymentMethod = form.elements.namedItem('payment_method');
-        const fields = new FormData(form);
-        // Open during the click so the confirmation response can navigate a browser-approved tab.
-        const receiptTab = window.open('about:blank', '_blank');
-        if (receiptTab) {
-            receiptTab.opener = null;
-            receiptTab.document.title = 'Preparing receipt';
-            receiptTab.document.body.textContent = 'Recording payment…';
+    async function saveQrPayment(form, orderId) {
+        const recovery = form.querySelector('[data-payment-order-link]');
+        const destination = new URL(recovery.href);
+        if (destination.origin !== location.origin || !destination.pathname.endsWith('/orders') ||
+            !orderId || destination.search !== `?${new URLSearchParams({ order: orderId })}` || destination.hash) {
+            showQrPaymentState(form, { message: 'Open the order again before recording payment.', locked: false, recovery: false });
+            return;
         }
 
-        savingQrPayments.add(form);
-        submit.disabled = true;
-        paymentMethod.disabled = true;
-        status.hidden = true;
+        const fields = new FormData(form);
+        function setState(message, locked = true, offerRecovery = true) {
+            const state = { message, locked, recovery: offerRecovery };
+            if (locked) qrPayments.set(orderId, state);
+            else qrPayments.delete(orderId);
+
+            document.querySelectorAll('[data-order-qr]').forEach(panel => {
+                if (panel.dataset.orderId === orderId) showQrPaymentState(panel.closest('form'), state);
+            });
+        }
+
+        setState('Recording payment…', true, false);
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(), 20000);
 
         try {
             const response = await fetch(form.action, {
                 method: 'POST',
                 headers: { Accept: 'application/json' },
                 body: fields,
+                redirect: 'error',
+                signal: timeout.signal,
             });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok || !result.receipt || !result.order) {
-                throw new Error(result.message || 'Payment could not be recorded. Review the order before trying again.');
+            if (response.status === 401 || response.status === 419) {
+                setState('Your session needs to be refreshed. Open the order again or sign in.');
+                if (response.status === 401) document.dispatchEvent(new Event('restaurant:session-expired'));
+                return;
+            }
+            if (response.status === 403 || response.status === 404) {
+                setState('This order is unavailable or you no longer have access.');
+                return;
             }
 
-            if (receiptTab && !receiptTab.closed) {
-                receiptTab.location.replace(result.receipt);
-                window.location.assign(result.order);
-            } else {
-                window.location.assign(result.receipt);
+            const result = await response.json();
+            if (response.status === 422) {
+                const validationMessage = ['qr_receipt_confirmed', 'payment_method', 'card_network', 'card_last_four']
+                    .map(field => result?.errors?.[field])
+                    .find(messages => Array.isArray(messages) && typeof messages[0] === 'string')?.[0];
+                if (validationMessage || result?.message === verificationRequired) {
+                    setState(validationMessage || verificationRequired, false, false);
+                    return;
+                }
+                if (paymentRejections.has(result?.message)) {
+                    setState(result.message);
+                    return;
+                }
             }
-        } catch (error) {
-            receiptTab?.close();
-            status.textContent = error.message || 'Could not confirm the saved payment. Review the order before retrying.';
-            status.hidden = false;
-            savingQrPayments.delete(form);
-            submit.disabled = false;
-            paymentMethod.disabled = false;
+            if (response.status !== 200 || typeof result?.order !== 'string' ||
+                new URL(result.order, location.href).href !== destination.href) {
+                setState(unknownPayment);
+                return;
+            }
+        } catch {
+            setState(unknownPayment);
+            return;
+        } finally {
+            clearTimeout(timer);
+        }
+
+        setState('Payment recorded. Open the order to continue.');
+        try {
+            location.assign(destination.href);
+        } catch {
+            // Keep the recovery link available if the browser rejects navigation.
         }
     }
 
@@ -140,6 +187,8 @@
     function refreshPayment(fields) {
         const due = fields.closest('[data-order-form]')?.dataset.orderDue;
         updatePayment(fields, due === undefined ? undefined : Number(due));
+        const state = qrPayments.get(fields.querySelector('[data-order-qr]')?.dataset.orderId);
+        if (state) showQrPaymentState(fields.closest('form'), state);
     }
 
     document.querySelectorAll('[data-payment-fields]').forEach(refreshPayment);
@@ -152,15 +201,21 @@
     document.addEventListener('submit', event => {
         const fields = event.target.querySelector('[data-payment-fields]');
         if (!fields || fields.hasAttribute('data-payment-preparation')) return;
-        refreshPayment(fields);
         const form = event.target;
+        const orderId = fields.querySelector('[data-order-qr]').dataset.orderId;
+        if (qrPayments.has(orderId)) {
+            event.preventDefault();
+            showQrPaymentState(form, qrPayments.get(orderId));
+            return;
+        }
+        refreshPayment(fields);
         if (!form.reportValidity()) {
             event.preventDefault();
             return;
         }
         if (form.elements.namedItem('payment_method').selectedOptions[0]?.dataset.kind === 'qr') {
             event.preventDefault();
-            saveQrPayment(form);
+            saveQrPayment(form, orderId);
         }
     });
 

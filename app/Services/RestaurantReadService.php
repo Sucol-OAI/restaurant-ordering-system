@@ -49,17 +49,18 @@ class RestaurantReadService
     public function report(string $from, string $to, array $options, ?int $paymentPage, ?int $historyPage, User $actor): array
     {
         abort_unless($actor->isActiveStaff() && in_array($actor->role, User::OFFICE_ROLES, true), 403);
-        $canReconcile = $actor->isAdmin();
+        $isCashier = $actor->role === 'cashier';
         $firstDate = RestaurantBusinessDay::date($from);
         $lastDate = RestaurantBusinessDay::date($to);
         $paymentQuery = Payment::query()->join('orders', 'orders.id', '=', 'payments.order_id')
-            ->when($actor->role === 'cashier', fn (Builder $query) => $query->where('orders.user_id', $actor->id))
             ->when($options['method'] ?? null, fn (Builder $query, string $method) => $query->where('payments.payment_method', $method))
             ->when($options['status'] ?? null, fn (Builder $query, string $status) => $query->where('orders.status', $status))
             ->when($options['staff'] ?? null, fn (Builder $query, int|string $staff) => $query->where('orders.user_id', $staff));
 
-        $paid = $this->recordedSales(RestaurantBusinessDay::constrain(clone $paymentQuery, 'payments.paid_at', $firstDate, $lastDate));
-        $refunds = RestaurantBusinessDay::constrain(clone $paymentQuery, 'payments.refunded_at', $firstDate, $lastDate)
+        $paidPayments = $this->recordedSales(RestaurantBusinessDay::constrain(clone $paymentQuery, 'payments.paid_at', $firstDate, $lastDate));
+        $paid = (clone $paidPayments)->when($isCashier, fn (Builder $query) => $query->where('orders.user_id', $actor->id));
+        $refunds = RestaurantBusinessDay::constrain($paymentQuery, 'payments.refunded_at', $firstDate, $lastDate)
+            ->when($isCashier, fn (Builder $query) => $query->where('orders.user_id', $actor->id))
             ->where('payments.status', 'refunded')->toBase()
             ->selectRaw('COUNT(*) AS refund_count, COALESCE(SUM(ROUND(orders.total_amount * 100)), 0) AS refund_cents')->first();
         $refundCount = (int) $refunds->refund_count;
@@ -86,14 +87,10 @@ class RestaurantReadService
                 ->appends(['section' => 'history'] + $options + ['from' => $from, 'to' => $to])
                 ->fragment('report-panel-history');
 
-        $paymentDay = $this->businessDateSql($paid, 'payments.paid_at');
-        $totals = (clone $paid)->toBase()
-            ->selectRaw("{$paymentDay} as payment_date, payments.payment_method, orders.status, COUNT(*) as payment_count, SUM(ROUND(orders.total_amount * 100)) as order_cents")
-            ->groupBy('payment_date', 'payments.payment_method', 'orders.status');
-        if ($canReconcile) {
-            $totals->selectRaw('SUM(ROUND(payments.amount_received * 100)) as tender_cents, SUM(ROUND(payments.change_amount * 100)) as change_cents');
-        }
-        $totals = $totals->get();
+        $totals = $this->paymentTotals($paid, includeTender: ! $isCashier);
+        $mixTotals = $isCashier
+            ? $this->paymentTotals($paidPayments->where('payments.recorded_by', $actor->id), includeTender: true)
+            : $totals;
 
         $paidCount = (int) $totals->sum('payment_count');
         $orderValue = $totals->sum('order_cents') / 100;
@@ -104,7 +101,7 @@ class RestaurantReadService
         $statusCounts = collect(['pending', 'preparing', 'ready', 'completed', 'cancelled'])
             ->mapWithKeys(fn (string $status) => [$status => (int) $totals->where('status', $status)->sum('payment_count')])
             ->filter();
-        $byMethod = $totals->groupBy('payment_method');
+        $byMethod = $mixTotals->groupBy('payment_method');
         $parts = collect(array_keys(PaymentOption::labels()))
             ->filter(fn (string $method) => in_array($method, ['cash', 'gcash'], true) || $byMethod->has($method))
             ->mapWithKeys(fn (string $method) => [$method => (int) $byMethod->get($method, collect())->sum('payment_count')]);
@@ -125,7 +122,7 @@ class RestaurantReadService
         ];
 
         $columns = ['payments.id', 'payments.order_id', 'payments.payment_method', 'payments.paid_at', 'payments.status'];
-        if ($canReconcile) {
+        if ($actor->isAdmin()) {
             $columns = [...$columns, 'payments.amount_received', 'payments.change_amount', 'payments.recorded_by_name'];
         }
         if ($options['payment_sort'] === 'value') {
@@ -143,24 +140,33 @@ class RestaurantReadService
                 ->appends(['section' => 'payments'] + $options + ['from' => $from, 'to' => $to])
                 ->fragment('recorded-payments');
         $netSales = (int) $totals->sum('order_cents') / 100 - $refundValue;
-        $report = compact('paidCount', 'orderValue', 'trend', 'trendGaps', 'statusCounts', 'parts', 'best', 'menuMetrics', 'resetPaymentPage', 'payments', 'customers', 'ordersWithoutCustomerCount', 'refundCount', 'refundValue', 'netSales', 'customersServed', 'servedWithoutCount', 'orderHistory');
+        $grossTender = $mixTotals->sum('tender_cents') / 100;
+        $cashChange = $mixTotals->sum('change_cents') / 100;
+        $methodTotals = $parts->map(function (int $count, string $method) use ($byMethod): array {
+            $rows = $byMethod->get($method, collect());
 
-        if ($canReconcile) {
-            $report['grossTender'] = $totals->sum('tender_cents') / 100;
-            $report['cashChange'] = $totals->sum('change_cents') / 100;
-            $report['methodTotals'] = $parts->map(function (int $count, string $method) use ($byMethod): array {
-                $rows = $byMethod->get($method, collect());
+            return [
+                'count' => $count,
+                'value' => $rows->sum('order_cents') / 100,
+                'received' => $rows->sum('tender_cents') / 100,
+                'change' => $rows->sum('change_cents') / 100,
+            ];
+        });
 
-                return [
-                    'count' => $count,
-                    'value' => $rows->sum('order_cents') / 100,
-                    'received' => $rows->sum('tender_cents') / 100,
-                    'change' => $rows->sum('change_cents') / 100,
-                ];
-            });
+        return compact('paidCount', 'orderValue', 'trend', 'trendGaps', 'statusCounts', 'parts', 'grossTender', 'cashChange', 'methodTotals', 'best', 'menuMetrics', 'resetPaymentPage', 'payments', 'customers', 'ordersWithoutCustomerCount', 'refundCount', 'refundValue', 'netSales', 'customersServed', 'servedWithoutCount', 'orderHistory');
+    }
+
+    private function paymentTotals(Builder $paid, bool $includeTender): Collection
+    {
+        $paymentDay = $this->businessDateSql($paid, 'payments.paid_at');
+        $totals = (clone $paid)->toBase()
+            ->selectRaw("{$paymentDay} as payment_date, payments.payment_method, orders.status, COUNT(*) as payment_count, SUM(ROUND(orders.total_amount * 100)) as order_cents")
+            ->groupBy('payment_date', 'payments.payment_method', 'orders.status');
+        if ($includeTender) {
+            $totals->selectRaw('SUM(ROUND(payments.amount_received * 100)) as tender_cents, SUM(ROUND(payments.change_amount * 100)) as change_cents');
         }
 
-        return $report;
+        return $totals->get();
     }
 
     /**

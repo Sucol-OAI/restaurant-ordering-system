@@ -28,6 +28,7 @@ test('a local QR payment requires staff verification and records the saved total
     $order = newOrderForQrPhTest();
     $endpoint = route('restaurant.orders.pay', $order);
     $receipt = route('restaurant.orders.receipt', $order);
+    $destination = route('restaurant.orders', ['order' => $order->id]);
     $this->get($receipt)->assertNotFound();
     $this->get(route('restaurant.orders', ['order' => $order->id, 'action' => 'pay']))
         ->assertOk()->assertSee('order-qr-code.js')->assertSee('verified that the full amount was received')
@@ -43,17 +44,20 @@ test('a local QR payment requires staff verification and records the saved total
         'qr_receipt_confirmed' => '1',
         'amount_received' => '9.99',
         'reference_number' => ['discarded'],
-    ])->assertOk()->assertJsonPath('receipt', $receipt);
+    ])->assertOk()->assertExactJson(['receipt' => $receipt, 'order' => $destination])
+        ->assertSessionHas('success', 'Payment recorded.');
 
     $payment = $order->payment()->sole();
     expect($payment->payment_method)->toBe($method)
         ->and($payment->amount_received)->toBe('199.00')
         ->and($payment->change_amount)->toBe('0.00')
         ->and($payment->reference_number)->toBeNull();
+    $this->get($destination)->assertSee('Payment recorded.')->assertSee('Print Receipt');
     $this->get($receipt)->assertOk()->assertSee($label)->assertSee('₱199.00')->assertSee('Paid');
     $this->get(route('restaurant.reports', ['section' => 'payments', 'method' => $method]))
         ->assertOk()->assertViewHas('paidCount', 1);
-    $this->postJson($endpoint, ['payment_method' => $method, 'qr_receipt_confirmed' => '1'])->assertUnprocessable();
+    $this->postJson($endpoint, ['payment_method' => $method, 'qr_receipt_confirmed' => '1'])
+        ->assertUnprocessable()->assertJsonPath('message', 'This order already has a payment record.');
     $this->assertDatabaseCount('payments', 1);
     Http::assertNothingSent();
 })->with([
@@ -61,6 +65,17 @@ test('a local QR payment requires staff verification and records the saved total
     ['grabpay', 'GrabPay'], ['gotyme', 'GoTyme'], ['seabank', 'SeaBank'],
     ['bdo_pay', 'BDO Pay'], ['bpi_vybe', 'BPI Vybe'], ['unionbank', 'UnionBank'],
 ]);
+
+test('a form payment with a local wallet returns to the paid order with confirmation', function () {
+    $order = newOrderForQrPhTest();
+    $destination = route('restaurant.orders', ['order' => $order->id]);
+
+    $this->post(route('restaurant.orders.pay', $order), ['payment_method' => 'maya', 'qr_receipt_confirmed' => '1'])
+        ->assertRedirect($destination)->assertSessionHasNoErrors()->assertSessionHas('success', 'Payment recorded.');
+
+    expect($order->payment()->sole()->payment_method)->toBe('maya');
+    $this->get($destination)->assertSee('Payment recorded.')->assertSee('Print Receipt');
+});
 
 test('the payment menus keep the exact card and digital provider lists', function () {
     expect(PaymentOption::DebitCard->banks())

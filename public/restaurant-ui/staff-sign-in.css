@@ -8,6 +8,8 @@ body[data-view="staff-sign-in"] {
     --sign-in-muted: #486055;
     --sign-in-accent: #087341;
     --sign-in-hover: #065a33;
+    --sign-in-focus: #097141;
+    --sign-in-error: #8a3344;
     color-scheme: light;
     background: var(--sign-in-bg);
     color: var(--sign-in-text);
@@ -35,7 +37,7 @@ body[data-view="staff-sign-in"] .guest-workspace {
 }
 
 .staff-sign-in :focus-visible {
-    outline: 2px solid var(--sign-in-accent);
+    outline: 2px solid var(--sign-in-focus);
     outline-offset: 3px;
 }
 
@@ -133,13 +135,13 @@ body[data-view="staff-sign-in"] .guest-workspace {
     font-weight: 400;
 }
 
-.staff-sign-in__field input:focus { border-color: var(--sign-in-accent); }
+.staff-sign-in__field input:focus { border-color: var(--sign-in-focus); }
 .staff-sign-in__field input:-webkit-autofill {
     -webkit-box-shadow: 0 0 0 40px var(--sign-in-raised) inset;
     -webkit-text-fill-color: var(--sign-in-text);
 }
 .staff-sign-in__field input[aria-invalid="true"] { border-width: 2px; }
-.staff-sign-in__error { margin: 3px 0 0; color: var(--sign-in-text); font-size: .8125rem; overflow-wrap: anywhere; }
+.staff-sign-in__error { margin: 3px 0 0; color: var(--sign-in-error); font-size: .8125rem; overflow-wrap: anywhere; }
 .staff-sign-in__password { position: relative; }
 .staff-sign-in__password input { padding-inline-end: 46px; }
 

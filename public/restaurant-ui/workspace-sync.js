@@ -46,12 +46,12 @@
         return after;
     }
 
-    function rows(current, incoming) {
-        const body = current.querySelector('tbody'), nextBody = incoming.querySelector('tbody');
+    function rows(current, incoming, selector = 'tbody') {
+        const body = current.querySelector(selector), nextBody = incoming.querySelector(selector);
         if (!body || !nextBody) return false;
-        const byId = new Map([...body.rows].map(row => [row.dataset.syncKey, row]));
+        const byId = new Map([...body.children].map(row => [row.dataset.syncKey, row]));
         let cursor = body.firstElementChild;
-        for (const next of [...nextBody.rows]) {
+        for (const next of [...nextBody.children]) {
             const key = next.dataset.syncKey;
             const row = byId.has(key) ? patch(byId.get(key), next) : next;
             byId.delete(key);
@@ -135,7 +135,7 @@
                 if (!url) return;
                 const headers = { 'X-Workspace-Scope': name };
                 if (url.href === previousUrl && revision && !context.force) headers['X-Workspace-Revision'] = revision;
-                const data = await workspace.json(url, { signal: context.signal, headers });
+                const data = await workspace.json(url, { signal: context.signal, headers, timeoutMs: options.timeoutMs });
                 if (!context.current() || options.url()?.href !== url.href) return;
                 if (typeof data.revision !== 'string' || typeof data.changed !== 'boolean' || data.changed && typeof data.html !== 'string') {
                     throw new Error('Invalid workspace fragment.');
@@ -146,6 +146,114 @@
                 revision = data.revision;
             },
         });
+    }
+
+    function updateApprovalCount(count) {
+        for (const badge of document.querySelectorAll('[data-pending-approvals]')) {
+            text(badge, count);
+            badge.hidden = count === 0;
+            badge.closest('a').setAttribute('aria-label', 'Order Approvals' + (count ? ', ' + count + ' pending' : ''));
+        }
+    }
+
+    document.addEventListener('restaurant:approval-count', event => updateApprovalCount(event.detail));
+
+    const approvals = document.querySelector('[data-approval-workspace]');
+    if (approvals) {
+        const heading = approvals.querySelector('#approval-heading');
+        const dialogs = approvals.querySelector('[data-approval-dialogs]');
+        const openReview = () => dialogs.querySelector('dialog[open][data-approval-review]');
+        const inFlight = new WeakSet();
+        const formControls = dialog => [...dialog.querySelectorAll('.crud-footer [type=submit]')];
+
+        fragment('approvals', {
+            interval: sync.periods.order_details,
+            timeoutMs: 30000,
+            url: () => {
+                const url = new URL(location.href);
+                if (openReview()) url.searchParams.set('request', openReview().dataset.approvalReview);
+                return url;
+            },
+            failed: () => warning(approvals.querySelector('.approval-directory'), 'The request list could not refresh. Showing the last available results.'),
+            recovered: () => warning(approvals.querySelector('.approval-directory'), ''),
+            reconcile(page) {
+                const incoming = page.querySelector('[data-approval-workspace]');
+                if (!incoming) throw new Error('Missing order approvals workspace.');
+                preserveFocus(() => {
+                    region(approvals, incoming, '[data-approval-summary]');
+                    updateApprovalCount(Number(approvals.querySelector('[data-approval-summary]').dataset.pending));
+                    region(approvals, incoming, '[data-approval-results]');
+                    const nextDialogs = incoming.querySelector('[data-approval-dialogs]');
+                    for (const current of [...dialogs.children]) {
+                        const next = page.getElementById(current.id);
+                        if (!current.open) {
+                            reconcileDialog(current, next, '');
+                        } else if (next) {
+                            region(current.querySelector('.crud-body'), next, '[data-approval-content]');
+                            current.dataset.approvalStatus = next.dataset.approvalStatus;
+                            const resolved = current.dataset.approvalStatus !== 'pending';
+                            const form = current.querySelector('[data-approval-decision]');
+                            for (const button of formControls(current)) {
+                                button.disabled = resolved || inFlight.has(form)
+                                    || (button.value === 'approve' && next.querySelector('[data-approval-blocker]') !== null);
+                            }
+                            if (resolved && form && !form.hidden) {
+                                if (form.contains(document.activeElement) || document.activeElement?.matches('.approval-review button:disabled')) {
+                                    current.querySelector('.crud-header h2')?.focus({ preventScroll: true });
+                                }
+                                form.hidden = true;
+                                warning(current.querySelector('.crud-body'), 'Another review has already resolved this request.');
+                            }
+                        } else {
+                            conflict(current, 'This request is no longer available.');
+                        }
+                        if (next?.parentNode === nextDialogs) next.remove();
+                    }
+                    for (const dialog of [...nextDialogs.children]) {
+                        dialog.removeAttribute('data-reopen');
+                        dialogs.append(dialog);
+                    }
+                }, heading);
+            },
+        });
+        document.addEventListener('restaurant:sync-view', () => {
+            if (openReview()) sync.refresh('approvals', { invalidate: true });
+        });
+        approvals.addEventListener('submit', event => {
+            const form = event.target;
+            if (!form.matches('[data-approval-decision]')) return;
+            const dialog = form.closest('dialog');
+            if (dialog.dataset.approvalStatus !== 'pending' || inFlight.has(form) || event.submitter?.disabled) {
+                event.preventDefault();
+                return;
+            }
+            inFlight.add(form);
+            // The native submission must serialize the chosen decision before its button is disabled.
+            setTimeout(() => formControls(dialog).forEach(button => { button.disabled = true; }), 0);
+        });
+        addEventListener('pageshow', event => {
+            if (!event.persisted) return;
+            for (const dialog of dialogs.children) {
+                inFlight.delete(dialog.querySelector('[data-approval-decision]'));
+                for (const button of formControls(dialog)) {
+                    button.disabled = dialog.dataset.approvalStatus !== 'pending'
+                        || (button.value === 'approve' && dialog.querySelector('[data-approval-blocker]') !== null);
+                }
+            }
+            sync.refresh('approvals', { invalidate: true, force: true });
+        });
+        dialogs.addEventListener('close', event => {
+            const dialog = event.target;
+            if (!dialog.matches('[data-approval-review]')) return;
+            const url = new URL(location.href);
+            if (url.searchParams.has('request')) {
+                url.searchParams.delete('request');
+                history.replaceState(history.state, '', url);
+            }
+            dialog.querySelector('[name=current_password]')?.form.reset();
+            const trigger = approvals.querySelector('[data-dialog-open="' + dialog.id + '"]');
+            (trigger ?? heading).focus({ preventScroll: true });
+        }, true);
     }
 
     const orders = document.querySelector('[data-order-records]');
@@ -243,7 +351,7 @@
                     const directory = tables.querySelector('.restaurant-directory');
                     const incoming = next.querySelector('.restaurant-directory');
                     text(directory.querySelector('.management-filter-summary'), incoming.querySelector('.management-filter-summary').textContent);
-                    if (!rows(directory, incoming)) region(directory, incoming, '.mod-table-wrap');
+                    rows(directory, incoming, '.table-board');
                     for (const selector of ['.mod-empty', '.mod-pagination']) region(directory, incoming, selector);
                     for (const dialog of document.querySelectorAll('dialog[id^="table-"]')) {
                         const after = page.getElementById(dialog.id);

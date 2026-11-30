@@ -159,7 +159,7 @@ test('terminal polling does not extend inactivity and an old account context can
     $this->assertGuest();
     $this->post(route('login'), ['email' => $admin->email, 'password' => 'password'])->assertRedirect(route('dashboard'));
     $this->withCookie(session()->getName(), session()->getId())->getJson(route('terminal.status'), $context)->assertForbidden();
-    $this->post(route('logout'), ['terminal' => 'lock'])->assertRedirect(route('login'));
+    $this->post(route('logout'))->assertRedirect('/');
     $this->get(route('dashboard'))->assertRedirect(route('login'));
 });
 

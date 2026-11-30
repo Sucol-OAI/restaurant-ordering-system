@@ -48,13 +48,17 @@ class WorkspaceRevisionService
     }
 
     /** @param Closure(): string $render */
-    public function fragment(Request $request, string $resource, Closure $render): JsonResponse
+    public function fragment(Request $request, string $resource, Closure $render, ?string $context = null): JsonResponse
     {
-        return DB::transaction(function () use ($request, $resource, $render): JsonResponse {
-            $revision = hash('sha256', serialize([
+        return DB::transaction(function () use ($request, $resource, $render, $context): JsonResponse {
+            $parts = [
                 $request->user()->id, $request->user()->role, $request->fullUrl(),
                 $request->header('X-Workspace-Scope'), $this->versionsFor($request->user(), [$resource])[$resource],
-            ]));
+            ];
+            if ($context !== null) {
+                $parts[] = $context;
+            }
+            $revision = hash('sha256', serialize($parts));
             $changed = $request->header('X-Workspace-Revision') !== $revision;
             $data = ['revision' => $revision, 'changed' => $changed];
             if ($changed) {

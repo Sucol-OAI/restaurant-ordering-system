@@ -1,0 +1,23 @@
+.receipt-print-frame {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.record-menu-item[data-receipt-print-url] { font: inherit; }
+[data-receipt-print-url][aria-disabled="true"] { cursor: wait; }
+
+.receipt-print-status, .ov-payment-status {
+    margin: 0;
+    color: var(--muted);
+    font-size: .875rem;
+}
+
+.receipt-print-status { flex-basis: 100%; }
+.receipt-print-status:empty, .ov-payment-status:empty { position: absolute; }
+.record-menu-item + .receipt-print-status:not(:empty) { padding: 4px 8px; }
+[data-payment-order-link] { justify-self: start; }

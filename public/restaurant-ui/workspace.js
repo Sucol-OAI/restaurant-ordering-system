@@ -2,19 +2,20 @@
     'use strict';
 
     window.RestaurantWorkspace = {
-        async json(url, options = {}) {
+        async json(url, { headers, signal, timeoutMs = 10000, ...options } = {}) {
             const identity = document.documentElement.dataset;
             const workspaceHeaders = identity.account ? {
                 'X-Workspace-Account': identity.account, 'X-Workspace-Role': identity.role, 'X-Workspace-Session': identity.session,
             } : {};
+            const deadline = AbortSignal.timeout(timeoutMs);
             const response = await fetch(url, {
                 ...options, cache: 'no-store', redirect: 'error',
-                signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
-                headers: { Accept: 'application/json', ...workspaceHeaders, ...options.headers },
+                signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+                headers: { Accept: 'application/json', ...workspaceHeaders, ...headers },
             });
-            if (options.signal?.aborted) throw options.signal.reason;
+            if (signal?.aborted) throw signal.reason;
             const json = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
-            if (options.signal?.aborted) throw options.signal.reason;
+            if (signal?.aborted) throw signal.reason;
             if (!response.ok || !json) {
                 const error = new Error(json?.message ?? 'Unable to reach the workspace.');
                 error.status = response.status;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrderActionRequest;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use App\Services\OrderNotificationService;
@@ -96,6 +97,9 @@ class NotificationController extends Controller
             ], JSON_THROW_ON_ERROR));
             $changed = $request->query('revision') !== $version;
             $data = ['revision' => $version, 'changed' => $changed, 'unread_count' => $unread];
+            if (OrderActionRequest::canReview($user)) {
+                $data['pending_approval_count'] = OrderActionRequest::where('status', 'pending')->count();
+            }
             if ($staffDirectory) {
                 $data['deletion_revision'] = $versions[StaffAccountAccess::REVISION];
             }
@@ -133,7 +137,11 @@ class NotificationController extends Controller
                         'visual_alert' => $visual,
                         'alert_kind' => $visual && ! $notification->alert_claimed_at ? $inbox->alertKind($user, $notification) : null,
                         'fresh_until' => $inbox->freshUntil($notification)?->toIso8601String(),
-                    ] + ($notification->type === 'account-deletion' ? ['account_deletion' => $inbox->accountDeletionNotice($notification)] : []);
+                    ] + match ($notification->type) {
+                        'account-deletion' => ['account_deletion' => $inbox->accountDeletionNotice($notification)],
+                        OrderNotificationService::APPROVAL_NOTICE => ['order_approval' => $inbox->orderApprovalNotice($notification)],
+                        default => [],
+                    };
                 });
                 $data['recent'] = $rows->whereIn('id', $previewIds)->values();
                 $data['alerts'] = $rows->where('visual_alert', true)->take(24)->values();

@@ -48,7 +48,7 @@ The Restaurant Ordering and Management System helps staff manage dine-in and tak
 
 1. Open **Orders** and choose the new-order action.
 2. Select **Dine-in** or **Takeout**. For dine-in, choose an eligible table.
-3. Add menu items and quantities. Choose variants and enter preparation instructions when applicable.
+3. Add menu items and quantities. Choose variants and enter preparation instructions when applicable. Enter the party size for dine-in or the number of people the customer says the order will serve for takeout.
 4. Review the items and total, then save the order.
 5. Open the saved order in **Orders** to review its details and track its status.
 
@@ -75,7 +75,8 @@ The Restaurant Ordering and Management System helps staff manage dine-in and tak
 
 ### 7. Review reports and the Activity Trail
 
-1. Open **Reports** as an Admin or Manager.
-2. Set the date range and select **Sales**, **Menu Performance**, or **Payments**.
-3. Review the results and select **Print report** to open a printable view with the applied filters.
-4. Open **Activity Trail** to find logged actions such as order creation, payment recording, and status changes. Use the search and date filters to narrow the results.
+1. Admin and Manager use **Reports** for business or service reports. Cashiers use **My Reports** for their own orders.
+2. Use **Customer Analytics** for recorded counts on completed orders. Dine-in and takeout are shown separately. The same party can be counted on multiple orders.
+3. Admin and Manager see restaurant-wide **Payment mix** totals. Cashiers see totals for payments they recorded and a separate ledger for orders they created.
+4. Select **Print report** to open a printable view with the applied filters.
+5. Admin and Manager can use **Activity Trail** to find authorized events such as order creation, payment recording, and status changes.

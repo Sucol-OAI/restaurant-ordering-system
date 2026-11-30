@@ -215,6 +215,11 @@ class OrderService
         ));
     }
 
+    public function supportsCancellation(Order $order): bool
+    {
+        return in_array('cancelled', self::TRANSITIONS[$order->status] ?? [], true);
+    }
+
     private function canSetStatus(User $actor, string $status): bool
     {
         $roles = match ($status) {

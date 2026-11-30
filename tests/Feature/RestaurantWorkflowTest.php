@@ -522,7 +522,8 @@ test('manager reports and activity use operational records and omit restricted d
 
     $report = route('restaurant.reports', ['section' => 'payments']);
     $response = $this->get($report)->assertOk()->assertSee('Print report')->assertSee('₱75.00')
-        ->assertDontSee('Gross tender')->assertDontSee('Amount received')->assertDontSee('Cash change');
+        ->assertSee('Gross tender')->assertSee('₱100.00')->assertSee('₱25.00')
+        ->assertDontSee('data-label="Amount received"', false)->assertDontSee('data-label="Cash change"', false);
     expect(array_intersect(['amount_received', 'change_amount', 'reference_number'],
         array_keys($response->viewData('payments')->sole()->getAttributes())))->toBeEmpty();
     $log = route('restaurant.logs');

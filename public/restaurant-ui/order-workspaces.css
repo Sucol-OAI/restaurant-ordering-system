@@ -17,6 +17,11 @@
 .ov-create-hero div { max-width: min(23rem, 72%); }
 .ov-create-hero h2 { margin: 0 0 8px; font-size: clamp(1.35rem, 2.5vw, 2.1rem); font-weight: 700; }
 .ov-create-hero p { margin: 0; max-width: 26ch; color: #edf9ef; }
+:root[data-theme="dark"] .ov-create-hero {
+    background-image: linear-gradient(90deg, #1a1d23 0%, #242830 46%, #252a34d6 68%, #24283026 100%), url("order-hero.jpg");
+    color: #f2f3f4;
+}
+:root[data-theme="dark"] .ov-create-hero p { color: #d8dce4; }
 
 .ov-create-workspace .ov-catalog-title { margin-top: 5px; align-items: center; }
 .ov-create-workspace .ov-catalog-title h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
@@ -132,3 +137,17 @@
     .ov-create-workspace .ov-product-foot { gap: 5px; }
     .ov-payment-card-fields { grid-template-columns: minmax(0, 1fr); }
 }
+:root {
+    --order-ready-ink: #a3cecb;
+    --order-ready-bg: #233839;
+}
+:root[data-theme="light"] {
+    --order-ready-ink: #275f60;
+    --order-ready-bg: #e3f2f0;
+}
+
+body:not([data-view="order-approvals"]) .status-pending { color: var(--warning); background: var(--warning-bg); }
+body:not([data-view="order-approvals"]) .status-preparing { color: var(--info); background: var(--info-bg); }
+body:not([data-view="order-approvals"]) .status-ready { color: var(--order-ready-ink); background: var(--order-ready-bg); }
+body:not([data-view="order-approvals"]) .status-completed { color: var(--success); background: var(--success-bg); }
+body:not([data-view="order-approvals"]) .status-cancelled { color: var(--error); background: var(--error-bg); }

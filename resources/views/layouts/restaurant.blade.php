@@ -30,6 +30,10 @@
         <script src="{{ asset('restaurant-ui/order-qr-code.js') }}" defer></script>
         <script src="{{ asset('restaurant-ui/order.js') }}" defer></script>
     @endif
+    @if(request()->routeIs('restaurant.orders', 'restaurant.reports', 'dashboard', 'restaurant.logs'))
+        <link rel="stylesheet" href="{{ asset('restaurant-ui/receipt-print-workspace.css') }}">
+        <script src="{{ asset('restaurant-ui/receipt-print-workspace.js') }}" defer></script>
+    @endif
     @stack('restaurant-scripts')
 </head>
 <body data-view="@yield('view')" @auth
@@ -37,6 +41,9 @@
     @elseif(session('success') || session('deletionFeedback') || in_array(session('status'), ['profile-updated', 'password-updated'], true)) data-sound-outcome="success" @endif
 @endauth>
     <a class="skip-link" href="#workspace-content">Skip to workspace</a>
+    @if(request()->routeIs('restaurant.orders', 'restaurant.reports', 'dashboard', 'restaurant.logs'))
+        <noscript><p class="receipt-print-status">Enable JavaScript to print receipts from this workspace.</p></noscript>
+    @endif
     @auth
         @php
             $staff = auth()->user();

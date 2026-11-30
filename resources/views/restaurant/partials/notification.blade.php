@@ -1,9 +1,12 @@
 @php
     $event = $notification->data['event'] ?? null;
     $reference = $notification->data['order_number'] ?? 'Order unavailable';
-    $accountNotice = app(\App\Services\OrderNotificationService::class)->accountDeletionNotice($notification);
+    $inbox = app(\App\Services\OrderNotificationService::class);
+    $accountNotice = $inbox->accountDeletionNotice($notification);
+    $orderApproval = $inbox->orderApprovalNotice($notification);
+    $requestNotice = $accountNotice ?? $orderApproval;
     $destination = $destinations[$notification->id] ?? null;
-    $message = $accountNotice['title'] ?? match ($notification->data['kind'] ?? $event) {
+    $message = $requestNotice['title'] ?? match ($notification->data['kind'] ?? $event) {
         'eligible' => 'Ready to prepare',
         'preparing' => 'Preparation started',
         'ready' => 'Order ready for handoff',
@@ -19,9 +22,9 @@
     <li class="notification-item" data-notification-id="{{ $notification->id }}" @if($accountNotice) data-account-deletion-notice @endif data-unread="{{ $notification->read_at ? 'false' : 'true' }}">
         <x-restaurant-icon :name="$accountNotice ? 'user' : ($event === 'payment.completed' ? 'wallet' : 'orders')" />
         <div><strong>{{ $message }}</strong>
-            @if($accountNotice)<p>{{ $accountNotice['description'] }}</p>@endif
-            <p data-notification-ref>@if($destination)<a data-notification-open href="{{ $destination }}">{{ $accountNotice['label'] ?? $reference }}</a>@elseif(!$accountNotice){{ $reference }}@endif</p>
-            @if(!$destination)<span class="notification-unavailable">{{ $accountNotice ? 'Request unavailable' : 'Order unavailable' }}</span>@endif
+            @if($requestNotice)<p>{{ $requestNotice['description'] }}</p>@endif
+            <p data-notification-ref>@if($destination)<a data-notification-open href="{{ $destination }}">{{ $requestNotice['label'] ?? $reference }}</a>@elseif(!$requestNotice){{ $reference }}@endif</p>
+            @if(!$destination)<span class="notification-unavailable">{{ $requestNotice ? 'Request unavailable' : 'Order unavailable' }}</span>@endif
             <span class="notification-read">{{ $notification->read_at ? 'Read' : 'Unread' }}</span>
         </div>
         <div class="notification-item-actions">

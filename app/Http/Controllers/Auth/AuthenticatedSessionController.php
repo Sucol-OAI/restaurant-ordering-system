@@ -64,7 +64,7 @@ class AuthenticatedSessionController extends Controller
     {
         TerminalSession::end($request);
 
-        return $request->input('terminal') === 'lock' ? redirect()->route('login') : redirect('/');
+        return redirect('/');
     }
 
     public function status(): Response

@@ -26,6 +26,9 @@
     } else {
         $metrics[] = ['Active orders', $pending, 'Orders in progress', 'clock'];
     }
+    if ($isAdmin || $isManager) {
+        $metrics[] = ['Orders prepared today', $preparedToday, 'Reached Ready today', 'cutlery'];
+    }
     $widgetNames = $isAdmin
         ? ['recent' => 'Recent orders', 'activity' => 'Operations and activity']
         : ($isManager ? ['recent' => 'Latest orders', 'activity' => 'Order activity'] : ['recent' => 'Recent orders', 'payments' => 'Payment breakdown']);

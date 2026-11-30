@@ -1,10 +1,16 @@
-:root { color-scheme: light; background: #edf2ee; color: #111; }
+:root {
+    color-scheme: light;
+    --receipt-accent: #087341;
+    background: #f3f7f4;
+    color: #14251c;
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; padding: 24px 12px 40px; }
 .receipt-actions { display: flex; justify-content: space-between; align-items: center; gap: 14px; max-width: 400px; margin: 0 auto 16px; font: 600 .875rem/1.4 var(--sans); }
-.receipt-actions a { color: #0d6339; }
-.receipt-actions button { min-height: 44px; border: 0; border-radius: 8px; padding: 0 15px; background: #0d6339; color: #fff; cursor: pointer; font: inherit; }
-.receipt-actions :focus-visible { outline: 2px solid #0d6339; outline-offset: 4px; }
+.receipt-actions a { color: var(--receipt-accent); }
+.receipt-actions button { min-height: 44px; border: 0; border-radius: 8px; padding: 0 15px; background: var(--receipt-accent); color: #fff; cursor: pointer; font: inherit; }
+.receipt-actions button:hover { background: #065a33; }
+.receipt-actions :focus-visible { outline: 2px solid #097141; outline-offset: 4px; }
 .receipt { width: min(100%, 400px); margin-inline: auto; padding: 24px clamp(14px, 4vw, 26px); background: white; color: black; font: 13px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; box-shadow: 0 8px 26px #0002; }
 .receipt-header, .receipt-footer { text-align: center; }
 .receipt-header h1 { margin: 9px 0; font-size: 1.55em; line-height: 1.2; letter-spacing: .085em; }

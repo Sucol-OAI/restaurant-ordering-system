@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\OrderActionRequest;
 use App\Services\OrderNotificationService;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
                     'notificationPreviewDestinations' => $inbox->notificationDestinations($user, $preview),
                     'unreadNotificationCount' => $inbox->visibleTo($user)->reorder()->whereNull('read_at')->count(),
                 ]);
+                if (OrderActionRequest::canReview($user)) {
+                    $view->with('pendingApprovalCount', OrderActionRequest::where('status', 'pending')->count());
+                }
             }
         });
     }

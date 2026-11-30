@@ -47,6 +47,7 @@
 
     function title(notice) {
         if (notice.account_deletion) return notice.account_deletion.title;
+        if (notice.order_approval) return notice.order_approval.title;
         switch (notice.legacy_event) {
         case 'order.created': return 'New order';
         case 'payment.completed': return 'Payment recorded';
@@ -59,9 +60,9 @@
         const row = element('li', 'notification-item');
         row.dataset.notificationId = notice.id;
         row.dataset.unread = String(!notice.read);
-        const request = notice.account_deletion;
-        if (request) row.dataset.accountDeletionNotice = '';
-        row.append(document.querySelector(request ? '#account-deletion-notification-icon' : '#notification-icon').content.cloneNode(true));
+        const request = notice.account_deletion ?? notice.order_approval;
+        if (notice.account_deletion) row.dataset.accountDeletionNotice = '';
+        row.append(document.querySelector(notice.account_deletion ? '#account-deletion-notification-icon' : '#notification-icon').content.cloneNode(true));
         const info = element('div');
         info.append(element('strong', '', title(notice)));
         if (request) info.append(element('p', '', request.description));
@@ -84,7 +85,7 @@
         if (notice.created_at) {
             time.dateTime = notice.created_at;
             const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(notice.created_at)) / 60000));
-            time.textContent = request && minutes < 60 ? relativeFormat.format(-minutes, 'minute') : dateFormat.format(new Date(notice.created_at));
+            time.textContent = notice.account_deletion && minutes < 60 ? relativeFormat.format(-minutes, 'minute') : dateFormat.format(new Date(notice.created_at));
         }
         actions.append(time);
         if (!notice.read) {
@@ -307,6 +308,9 @@
         }
         if (typeof data.deletion_revision === 'string') {
             document.dispatchEvent(new CustomEvent('restaurant:deletion-revision', { detail: data.deletion_revision }));
+        }
+        if (Number.isInteger(data.pending_approval_count)) {
+            document.dispatchEvent(new CustomEvent('restaurant:approval-count', { detail: data.pending_approval_count }));
         }
         updateCount(data.unread_count);
         if (data.changed) {

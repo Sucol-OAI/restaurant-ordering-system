@@ -1,57 +1,58 @@
 <section class="report-tab-panel" id="report-panel-payments" @unless($printing) role="tabpanel" aria-labelledby="report-tab-payments" tabindex="0" @if($section !== 'payments') hidden @endif @endunless>
-    @if($paidCount || $printing)
+    @php
+        $isCashier = auth()->user()->role === 'cashier';
+    @endphp
+    @if($paidCount || $parts->sum() || $printing)
         <section class="panel report-payment-summary" aria-labelledby="report-payment-mix-title">
             <section class="report-payment-mix">
                 <h2 id="report-payment-mix-title">Payment mix</h2>
-                <p>By number of payments</p>
+                <p>{{ $isCashier ? 'By number of payments you recorded' : 'By number of payments' }}</p>
                 @include('restaurant.partials.dashboard-share', ['parts' => $parts, 'layout' => 'bar'])
             </section>
-            @if($canReconcile)
-                @php
-                    $breakdown = $methodTotals->map(fn ($totals, $method) => [
-                        'Payments' => number_format($totals['count']),
-                        'Paid order value' => '₱'.number_format($totals['value'], 2),
-                        'Amount received' => '₱'.number_format($totals['received'], 2),
-                        'Cash change' => $method === 'cash' ? '₱'.number_format($totals['change'], 2) : '—',
-                    ]);
-                @endphp
-                <section class="report-reconciliation" aria-label="Payment reconciliation">
-                    <dl class="admin-report-values report-tender">
-                        <div><dt>Gross tender</dt><dd>₱{{ number_format($grossTender, 2) }}</dd></div>
-                        <div><dt>Cash change</dt><dd>₱{{ number_format($cashChange, 2) }}</dd></div>
-                    </dl>
-                    <div class="mod-table-wrap report-method-table-wrap">
-                        <table class="mod-table admin-table report-methods-table">
-                            <caption class="sr-only">Payment methods</caption>
-                            <thead><tr><th scope="col">Method</th>@foreach($breakdown->first() as $label => $value)<th class="numeric" scope="col">{{ $label }}</th>@endforeach</tr></thead>
-                            <tbody>
-                                @foreach($breakdown as $method => $values)
-                                    <tr>
-                                        <th scope="row">{{ $methodChoices[$method] }}</th>
-                                        @foreach($values as $value)<td class="numeric">{{ $value }}</td>@endforeach
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                    @unless($printing)
-                        <details class="report-method-cards">
-                            <summary>Method totals</summary>
+            @php
+                $breakdown = $methodTotals->map(fn ($totals, $method) => [
+                    'Payments' => number_format($totals['count']),
+                    'Paid order value' => '₱'.number_format($totals['value'], 2),
+                    'Amount received' => '₱'.number_format($totals['received'], 2),
+                    'Cash change' => $method === 'cash' ? '₱'.number_format($totals['change'], 2) : '—',
+                ]);
+            @endphp
+            <section class="report-reconciliation" aria-label="Payment reconciliation">
+                <dl class="admin-report-values report-tender">
+                    <div><dt>Gross tender</dt><dd>₱{{ number_format($grossTender, 2) }}</dd></div>
+                    <div><dt>Cash change</dt><dd>₱{{ number_format($cashChange, 2) }}</dd></div>
+                </dl>
+                <div class="mod-table-wrap report-method-table-wrap">
+                    <table class="mod-table admin-table report-methods-table">
+                        <caption class="sr-only">Payment methods</caption>
+                        <thead><tr><th scope="col">Method</th>@foreach($breakdown->first() as $label => $value)<th class="numeric" scope="col">{{ $label }}</th>@endforeach</tr></thead>
+                        <tbody>
                             @foreach($breakdown as $method => $values)
-                                <dl>
-                                    <div><dt class="sr-only">Method</dt><dd>{{ $methodChoices[$method] }}</dd></div>
-                                    @foreach($values as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach
-                                </dl>
+                                <tr>
+                                    <th scope="row">{{ $methodChoices[$method] }}</th>
+                                    @foreach($values as $value)<td class="numeric">{{ $value }}</td>@endforeach
+                                </tr>
                             @endforeach
-                        </details>
-                    @endunless
-                </section>
-            @endif
+                        </tbody>
+                    </table>
+                </div>
+                @unless($printing)
+                    <details class="report-method-cards">
+                        <summary>Method totals</summary>
+                        @foreach($breakdown as $method => $values)
+                            <dl>
+                                <div><dt class="sr-only">Method</dt><dd>{{ $methodChoices[$method] }}</dd></div>
+                                @foreach($values as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach
+                            </dl>
+                        @endforeach
+                    </details>
+                @endunless
+            </section>
         </section>
     @endif
     <section class="panel admin-section report-recorded" id="recorded-payments" aria-labelledby="recorded-payments-title" @unless($printing) tabindex="-1" @endunless>
         <header class="report-recorded-heading">
-            <div><h2 id="recorded-payments-title">Recorded payments</h2><p>Includes cancelled orders with retained payments.</p></div>
+            <div><h2 id="recorded-payments-title">Recorded payments</h2><p>@if($isCashier) For orders you created. @endif Includes cancelled orders with retained payments.</p></div>
             @if(!$printing && $paidCount)
                 <label class="mod-filter-field">Sort by<select name="payment_sort" form="report-filters" data-submit-change>
                     @foreach($paymentSortChoices as $key => $label)
@@ -67,7 +68,7 @@
                     <div class="mod-table-wrap report-recorded-wrap">
                         <table class="mod-table admin-table report-recorded-table">
                             <caption class="sr-only">Recorded payments</caption>
-                            <thead><tr><th scope="col">Payment date</th><th scope="col">Order</th><th scope="col">Method</th><th scope="col">Order status</th><th class="numeric" scope="col">Paid order value</th>@if($canReconcile)<th scope="col">Staff</th><th class="numeric" scope="col">Amount received</th><th class="numeric" scope="col">Cash change</th>@endif</tr></thead>
+                            <thead><tr><th scope="col">Payment date</th><th scope="col">Order</th><th scope="col">Method</th><th scope="col">Order status</th><th class="numeric" scope="col">Paid order value</th>@if($isAdmin)<th scope="col">Staff</th><th class="numeric" scope="col">Amount received</th><th class="numeric" scope="col">Cash change</th>@endif</tr></thead>
                             <tbody>
                                 @foreach($payments as $payment)
                                     <tr class="restaurant-responsive-row">
@@ -76,7 +77,7 @@
                                         <td data-label="Method">{{ $methodChoices[$payment->payment_method] }} @if($payment->status === 'refunded')<small>Refunded</small>@endif</td>
                                         <td data-label="Order status"><x-restaurant-status :name="$payment->order->status" /></td>
                                         <td class="numeric" data-label="Paid order value"><strong>₱{{ number_format($payment->order->total_amount, 2) }}</strong></td>
-                                        @if($canReconcile)
+                                        @if($isAdmin)
                                             <td data-label="Staff">{{ $payment->order->cashier?->name ?? '—' }}@if($payment->recorded_by_name)<small>Paid to {{ $payment->recorded_by_name }}</small>@endif</td>
                                             <td class="numeric" data-label="Amount received">₱{{ number_format($payment->amount_received, 2) }}</td>
                                             <td class="numeric" data-label="Cash change">{{ $payment->payment_method === 'cash' ? '₱'.number_format($payment->change_amount, 2) : '—' }}</td>

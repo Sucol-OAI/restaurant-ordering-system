@@ -88,7 +88,8 @@
                                 @if(!$order->payment && $order->status !== 'cancelled')
                                     <a class="record-menu-item" href="{{ route('restaurant.orders', [...$filters, 'order' => $order->id, 'action' => 'pay']) }}"><x-restaurant-icon name="wallet" /> Record Payment</a>
                                 @elseif($order->payment?->status === 'paid')
-                                    <a class="record-menu-item" href="{{ route('restaurant.orders.receipt', $order) }}" target="_blank" rel="noopener"><x-restaurant-icon name="print" /> Print Receipt</a>
+                                    <button class="record-menu-item" type="button" data-receipt-print-url="{{ route('restaurant.orders.receipt', $order) }}" data-receipt-order-id="{{ $order->id }}" disabled><x-restaurant-icon name="print" /> Print Receipt</button>
+                                    <p class="receipt-print-status" data-receipt-print-status role="status" aria-atomic="true"></p>
                                 @endif
                             </x-restaurant-actions>
                         </td>

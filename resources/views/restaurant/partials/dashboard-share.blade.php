@@ -1,11 +1,8 @@
 @php
     $sum = $parts->sum();
     $paymentLabels = \App\Domain\Payments\PaymentOption::labels();
-    $colors = ['cash' => '--accent', 'gcash' => '--chart-3', 'debit_card' => '--chart-2', 'credit_card' => '--chart-4', 'maya' => '--chart-5', 'grabpay' => '--chart-6', 'shopeepay' => '--chart-7', 'pending' => '--warning', 'preparing' => '--info', 'ready' => '--success', 'completed' => '--accent', 'cancelled' => '--error'];
+    $colors = ['cash' => '--accent', 'gcash' => '--chart-3', 'debit_card' => '--chart-2', 'credit_card' => '--chart-4', 'maya' => '--chart-5', 'grabpay' => '--chart-6', 'shopeepay' => '--chart-7', 'pending' => '--warning', 'preparing' => '--info', 'ready' => '--order-ready-ink', 'completed' => '--success', 'cancelled' => '--error'];
     $bar = ($layout ?? null) === 'bar';
-    if ($bar) {
-        $colors['preparing'] = '--warning';
-    }
     // Payment methods without a dedicated shade reuse the existing chart palette.
     $extraColors = ['--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6', '--chart-7'];
     foreach (array_keys($parts->all()) as $index => $method) {

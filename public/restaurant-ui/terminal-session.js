@@ -36,7 +36,7 @@
         hideWorkspace(true);
         if (announce) notify('lock');
         if (end) {
-            const data = new URLSearchParams({ _token: csrf, terminal: 'lock' });
+            const data = new URLSearchParams({ _token: csrf });
             fetch(config.logoutUrl, { method: 'POST', headers, body: data, keepalive: true })
                 .finally(() => location.replace(config.signInUrl));
         } else {

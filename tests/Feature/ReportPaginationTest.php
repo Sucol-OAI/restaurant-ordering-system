@@ -103,7 +103,9 @@ test('payment ordering is stable across pages and the complete authorized print 
 
     $print = $this->get(route('restaurant.reports.print', $scope + ['payment_page' => PHP_INT_MAX]))
         ->assertOk()->assertSeeInOrder($references)->assertSee($creator->name)
-        ->assertDontSee(['OTHER-METHOD', 'OTHER-CREATOR', 'Recorded payments pages', 'Gross tender', 'Amount received', 'Cash change', 'private-tender-']);
+        ->assertSee(['Gross tender', '₱182.07', '₱27.18'])
+        ->assertDontSee(['OTHER-METHOD', 'OTHER-CREATOR', 'Recorded payments pages', 'private-tender-'])
+        ->assertDontSee('data-label="Amount received"', false)->assertDontSee('data-label="Cash change"', false);
     expect($print->viewData('payments')->count())->toBe(9);
 })->with([
     'newest by default' => [null, [9, 8, 7, 6, 5, 4, 3, 2, 1]],
@@ -137,13 +139,11 @@ test('complete report totals use saved values across each page and include retai
             ->and($response->viewData('trend')->sole()['value'])->toBe(105.99)
             ->and($response->viewData('menuMetrics'))->toBe(['quantity' => 18, 'uniqueItems' => 2, 'revenueCents' => 3717])
             ->and($response->viewData('best')->pluck('id')->all())->toBe([$firstProduct->menu_item_id, $secondProduct->menu_item_id]);
-        if ($role === 'admin') {
-            $response->assertSee(['Gross tender', '₱186.95', '₱24.16', '₱80.88']);
-            expect($response->viewData('methodTotals')->get('cash'))->toBe(['count' => 8, 'value' => 80.88, 'received' => 161.84, 'change' => 24.16]);
-        } else {
-            $response->assertDontSee(['Gross tender', 'Amount received', 'Cash change', '₱186.95', '₱24.16', '₱20.23']);
-            expect($response->viewData('payments')->first()->getAttributes())->not->toHaveKeys(['amount_received', 'change_amount']);
-            expect(array_keys($response->original->getData()))->not->toContain('grossTender', 'cashChange', 'methodTotals');
+        $response->assertSee(['Gross tender', '₱186.95', '₱24.16', '₱80.88']);
+        expect($response->viewData('methodTotals')->get('cash'))->toBe(['count' => 8, 'value' => 80.88, 'received' => 161.84, 'change' => 24.16]);
+        if ($role === 'manager') {
+            $response->assertDontSee('₱20.23')->assertDontSee('data-label="Amount received"', false)->assertDontSee('data-label="Cash change"', false);
+            expect(array_intersect(['amount_received', 'change_amount'], array_keys($response->viewData('payments')->first()->getAttributes())))->toBeEmpty();
         }
     }
 
@@ -221,7 +221,7 @@ test('report creator choices preserve historical creators and exclude staff inel
 
     $managerReport = $this->actingAs($manager)->get(route('restaurant.reports', $scope))
         ->assertSeeText('Former cashier (Kitchen Staff)')
-        ->assertDontSeeText('Gross tender');
+        ->assertSeeText('Gross tender');
     expect($managerReport->viewData('staff')->modelKeys())->toEqualCanonicalizing([$changedRole->id, $deactivated->id]);
     $this->get(route('restaurant.reports.print', $scope + ['staff' => $deactivated->id]))
         ->assertSeeText('OTHER-CREATOR')->assertDontSeeText('CREATOR-HISTORY')

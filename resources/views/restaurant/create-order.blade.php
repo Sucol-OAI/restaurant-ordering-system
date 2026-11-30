@@ -106,7 +106,7 @@
                         <label><input type="radio" name="order_type" value="takeout" @checked(old('order_type') === 'takeout')> Takeout</label>
                         </div>
                     </fieldset>
-                    <label class="ov-field"><span>Customer count</span><input type="number" name="customer_count" min="1" max="1000" step="1" required value="{{ old('customer_count') }}"></label>
+                    <label class="ov-field"><span>Customer count</span><input type="number" name="customer_count" min="1" max="1000" step="1" required value="{{ old('customer_count') }}" aria-describedby="customer-count-help"><small class="muted" id="customer-count-help">For dine-in, enter the size of the dining party. For takeout, enter how many people the customer says the order will serve.</small></label>
                     <label class="ov-field"><span>Customer name <small class="muted">(optional)</small></span><input name="customer_name" maxlength="120" placeholder="Walk-in" value="{{ old('customer_name') }}"></label>
                     <label class="ov-field" data-table-assignment><span>Dine-in table <small class="muted">(required)</small></span>
                         <select name="table_selection" data-table-feed="{{ route('workspace.tables') }}" aria-describedby="order-table-help{{ $errors->has('table_selection') ? ' order-table-error' : '' }}" @if($errors->has('table_selection')) aria-invalid="true" @endif>

@@ -157,6 +157,7 @@ test('reports expose an applied print destination without preloading the complet
     expect($screen->viewData('payments')->count())->toBe(1);
 
     $print = $this->get($url)->assertOk()->assertSee('data-report-print', false)
-        ->assertDontSee(['Gross tender', 'Amount received', 'Cash change', 'data-report-print-link']);
+        ->assertSee('Gross tender')->assertDontSee('data-report-print-link')
+        ->assertDontSee('data-label="Amount received"', false)->assertDontSee('data-label="Cash change"', false);
     expect($print->viewData('payments')->pluck('order.total_amount')->all())->toBe(['9.00', '8.00', '7.00', '6.00', '5.00', '4.00', '3.00', '2.00', '1.00']);
 });

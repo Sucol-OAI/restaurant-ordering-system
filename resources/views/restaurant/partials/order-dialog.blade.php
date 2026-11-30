@@ -85,6 +85,7 @@
                         <form class="ov-record-context" method="POST" action="{{ route('restaurant.order-actions.store', $order) }}">
                             @csrf
                             <input type="hidden" name="action" value="{{ $action }}">
+                            <input type="hidden" name="submission_key" value="{{ (string) Str::uuid() }}">
                             @if($action === 'edit')
                                 <label class="ov-field"><span>Customer name</span><input name="customer_name" maxlength="120" value="{{ $order->customer_name }}"></label>
                                 <label class="ov-field"><span>Customer count</span><input name="customer_count" type="number" min="1" max="1000" required value="{{ $order->customer_count }}"></label>
@@ -115,7 +116,8 @@
             </form>
         @endforeach
         @if($order->payment?->status === 'paid' || $order->payment?->refunded_at)
-            <a class="button button-primary" href="{{ route('restaurant.orders.receipt', $order) }}" target="_blank" rel="noopener"><x-restaurant-icon name="print" /> Print Receipt</a>
+            <button class="button button-primary" type="button" data-receipt-print-url="{{ route('restaurant.orders.receipt', $order) }}" data-receipt-order-id="{{ $order->id }}" disabled><x-restaurant-icon name="print" /> Print Receipt</button>
+            <p class="receipt-print-status" data-receipt-print-status role="status" aria-atomic="true"></p>
         @elseif($canPay)
             <a class="button button-primary" href="{{ route('restaurant.orders', [...request()->except('action'), 'order' => $order->id, 'action' => 'pay']) }}">Record Payment</a>
         @endif

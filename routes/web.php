@@ -31,8 +31,6 @@ Route::middleware(['auth', 'role:'.implode(',', array_keys(User::ROLE_LABELS))])
     Route::get('/kitchen/dashboard', [KitchenController::class, 'dashboard'])->middleware('role:kitchen_staff')->name('kitchen.dashboard');
     Route::prefix('kitchen')->name('kitchen.')->middleware('role:'.implode(',', User::PREPARATION_ROLES))->group(function () {
         Route::get('/kds', [KitchenController::class, 'board'])->name('kds');
-        Route::get('/reports', [RestaurantController::class, 'reports'])->name('restaurant.reports');
-        Route::get('/reports/print', [RestaurantController::class, 'printReports'])->name('restaurant.reports.print');
         Route::get('/orders', [KitchenController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order:order_number}', [KitchenController::class, 'show'])->name('orders.show');
         Route::patch('/orders/{order:order_number}/preparation', [KitchenController::class, 'prepare'])->name('orders.prepare');

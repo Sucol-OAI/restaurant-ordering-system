@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AccountDeletionRequest;
 use App\Models\Order;
+use App\Models\OrderActionRequest;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -16,6 +17,54 @@ use Illuminate\Support\Str;
 
 class OrderNotificationService
 {
+    public const APPROVAL_NOTICE = 'order-approval';
+
+    public function approvalSubmitted(OrderActionRequest $request, Order $order): void
+    {
+        User::query()->where('status', 'active')->whereIn('role', OrderActionRequest::REVIEWER_ROLES)
+            ->select(['id', 'role'])->chunkById(100, function ($reviewers) use ($request, $order): void {
+                $this->deliverApproval($reviewers, $request, $order, 'submitted');
+            });
+    }
+
+    public function approvalDecided(OrderActionRequest $request, Order $order): void
+    {
+        $requester = User::query()->where('status', 'active')->whereIn('role', User::OFFICE_ROLES)
+            ->where(fn ($query) => $query->where('role', '!=', 'cashier')->orWhereKey($order->user_id))
+            ->find($request->requested_by);
+        if ($requester) {
+            $this->deliverApproval(collect([$requester]), $request, $order, $request->status);
+        }
+    }
+
+    private function deliverApproval(Collection $recipients, OrderActionRequest $request, Order $order, string $event): void
+    {
+        $timestamp = now();
+        $key = self::APPROVAL_NOTICE.':'.$request->id.':'.$event;
+        $data = json_encode([
+            'kind' => self::APPROVAL_NOTICE.'-'.$event,
+            'request_id' => $request->id,
+            'action' => $request->action,
+            'order_id' => $order->id,
+            'order_number' => $order->order_number,
+            'requester_name' => $request->requester_name,
+            'reviewer_id' => $request->decided_by,
+            'decided_at' => $request->decided_at?->toIso8601String(),
+        ], JSON_THROW_ON_ERROR);
+        $rows = $recipients->map(fn (User $recipient): array => [
+            'id' => (string) Str::uuid(),
+            'type' => self::APPROVAL_NOTICE,
+            'notifiable_type' => $recipient->getMorphClass(),
+            'notifiable_id' => $recipient->id,
+            'audience_role' => $recipient->role,
+            'event_key' => $key,
+            'data' => $data,
+            'created_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ]);
+        DB::table('notifications')->upsert($rows->all(), ['notifiable_id', 'notifiable_type', 'event_key'], ['event_key']);
+    }
+
     public function paymentSaved(Order $order, User $actor): void
     {
         if ($order->status === 'pending') {
@@ -108,6 +157,14 @@ class OrderNotificationService
         $access = Gate::forUser($user);
         $destinations = [];
         foreach ($notifications as $notification) {
+            if ($notification->type === self::APPROVAL_NOTICE && ($notification->data['kind'] ?? null) === 'order-approval-submitted') {
+                $id = (int) ($notification->data['request_id'] ?? 0);
+                if ($id > 0 && OrderActionRequest::canReview($user)) {
+                    $destinations[$notification->id] = route('restaurant.order-actions', ['request' => $id]);
+                }
+
+                continue;
+            }
             if ($notification->type !== 'account-deletion') {
                 if ($url = $orderDestinations[$this->orderId($notification)] ?? null) {
                     $destinations[$notification->id] = $url;
@@ -130,6 +187,24 @@ class OrderNotificationService
         }
 
         return $destinations;
+    }
+
+    /** @return array{title: string, description: string, label: string}|null */
+    public function orderApprovalNotice(DatabaseNotification $notification): ?array
+    {
+        if ($notification->type !== self::APPROVAL_NOTICE) {
+            return null;
+        }
+        $data = $notification->data;
+        $action = OrderActionRequest::LABELS[$data['action'] ?? ''] ?? 'Order action';
+        $reference = $data['order_number'] ?? 'Order unavailable';
+
+        return match ($data['kind'] ?? null) {
+            'order-approval-submitted' => ['title' => $action.' requested', 'description' => $reference.' · Requested by '.($data['requester_name'] ?? 'Staff member'), 'label' => 'Review request'],
+            'order-approval-approved' => ['title' => $action.' approved', 'description' => $reference, 'label' => 'View order'],
+            'order-approval-rejected' => ['title' => $action.' rejected', 'description' => $reference, 'label' => 'View order'],
+            default => null,
+        };
     }
 
     /** @return array{title: string, description: string, label: string}|null */

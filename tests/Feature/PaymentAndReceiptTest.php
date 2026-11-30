@@ -45,7 +45,7 @@ test('card payments display on receipts and filter orders and reports', function
         'amount_received' => 240,
         'reference_number' => 'DEMO-APPROVAL-1',
         ...$cardFields,
-    ])->assertSessionHasNoErrors();
+    ])->assertRedirect($details)->assertSessionHasNoErrors()->assertSessionHas('success', 'Payment recorded.');
 
     $payment = $order->payment()->sole();
     expect($payment->payment_method)->toBe($method)
@@ -81,10 +81,15 @@ test('card payments require a network and reject digits beyond the allowed last 
 
 test('cash receipt reports the actual amount tendered and change', function () {
     $order = unpaidReceiptOrder(User::factory()->create(['role' => 'cashier']));
-    $this->post(route('restaurant.orders.pay', $order), [
-        'payment_method' => 'cash', 'amount_received' => 300,
-    ])->assertSessionHasNoErrors();
+    $details = route('restaurant.orders', ['order' => $order->id]);
+    $receipt = route('restaurant.orders.receipt', $order);
 
-    $this->get(route('restaurant.orders.receipt', $order))->assertOk()
+    $this->from($details)->post(route('restaurant.orders.pay', $order), [
+        'payment_method' => 'cash', 'amount_received' => 300,
+    ])->assertRedirect($details)->assertSessionHasNoErrors()->assertSessionHas('success', 'Payment recorded.');
+
+    $this->get($details)->assertSee('data-receipt-print-url="'.$receipt.'"', false)
+        ->assertDontSee('href="'.$receipt.'"', false);
+    $this->get($receipt)->assertOk()
         ->assertSeeInOrder(['Cash', 'Amount received', '₱300.00', 'Change', '₱60.00']);
 });

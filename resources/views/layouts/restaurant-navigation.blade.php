@@ -26,7 +26,7 @@
         <x-restaurant-nav-link route="restaurant.categories" icon="categories">Menu Categories</x-restaurant-nav-link>
         <x-restaurant-nav-link route="restaurant.tables" icon="tables">Table Management</x-restaurant-nav-link>
         <x-restaurant-nav-link route="restaurant.reports" icon="reports">Reports</x-restaurant-nav-link>
-        <x-restaurant-nav-link route="restaurant.order-actions" icon="check">Order Approvals</x-restaurant-nav-link>
+        <x-restaurant-nav-link route="restaurant.order-actions" icon="check" :pending-approvals="$pendingApprovalCount ?? 0">Order Approvals</x-restaurant-nav-link>
         <x-restaurant-nav-link route="restaurant.logs" icon="activity">Activity Trail</x-restaurant-nav-link>
     @endif
     @endif

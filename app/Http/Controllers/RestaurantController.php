@@ -13,7 +13,10 @@ use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\RestaurantTable;
 use App\Models\User;
+use App\Services\CustomerAnalyticsService;
 use App\Services\ImageUploadService;
+use App\Services\KitchenReportService;
+use App\Services\OperationalReportPeriod;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\RestaurantBusinessDay;
@@ -27,6 +30,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -36,7 +40,7 @@ class RestaurantController extends Controller
 
     public function __construct(private WorkspaceRevisionService $revisions) {}
 
-    public function dashboard(Request $request, RestaurantReadService $reads): View|RedirectResponse
+    public function dashboard(Request $request, RestaurantReadService $reads, KitchenReportService $kitchen): View|RedirectResponse
     {
         if ($request->user()->isKitchenStaff()) {
             return redirect()->route('kitchen.dashboard');
@@ -53,6 +57,9 @@ class RestaurantController extends Controller
             $dashboard['mobileOrders'] = $reads->matchingOrders($request->user(), $filters)
                 ->with('cashier', 'payment')->latest('ordered_at')->orderByDesc('id')
                 ->paginate(12, ['*'], 'orders_page')->withQueryString()->fragment('mobile-order-finder');
+        } else {
+            $today = RestaurantBusinessDay::date();
+            $dashboard['preparedToday'] = $kitchen->summary($request->user(), new OperationalReportPeriod($today, $today), includeItems: false)['orders'];
         }
 
         return view('restaurant.dashboard', $dashboard);
@@ -369,17 +376,17 @@ class RestaurantController extends Controller
         }
 
         if ($usesLocalQr) {
-            $receipt = route('restaurant.orders.receipt', $order);
-            if ($request->expectsJson()) {
-                $request->session()->flash('success', 'Payment recorded.');
+            $destination = route('restaurant.orders', ['order' => $order->id]);
+            $request->session()->flash('success', 'Payment recorded.');
 
+            if ($request->expectsJson()) {
                 return response()->json([
-                    'receipt' => $receipt,
-                    'order' => route('restaurant.orders', ['order' => $order->id]),
+                    'receipt' => route('restaurant.orders.receipt', $order),
+                    'order' => $destination,
                 ]);
             }
 
-            return redirect()->to($receipt);
+            return redirect()->to($destination);
         }
 
         return back()->with('success', 'Payment recorded.');
@@ -394,30 +401,54 @@ class RestaurantController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function reports(Request $request, RestaurantReadService $reads): View
+    public function reports(Request $request, RestaurantReadService $reads, CustomerAnalyticsService $customers): View|Response
     {
+        if ($request->query('section') === 'customers') {
+            return $this->customerReport($request, $customers, false);
+        }
+
         return DB::transaction(fn () => view('restaurant.reports', $this->reportData($request, $reads)));
     }
 
-    public function printReports(Request $request, RestaurantReadService $reads): Response
+    public function printReports(Request $request, RestaurantReadService $reads, CustomerAnalyticsService $customers): Response
     {
+        if ($request->query('section') === 'customers') {
+            return $this->customerReport($request, $customers, true);
+        }
+
         return DB::transaction(fn () => response()
             ->view('restaurant.reports', $this->reportData($request, $reads, printing: true))
             ->header('Cache-Control', 'private, no-store'));
     }
 
+    private function customerReport(Request $request, CustomerAnalyticsService $customers, bool $printing): Response
+    {
+        $period = OperationalReportPeriod::fromFilters($request->validate(OperationalReportPeriod::rules()));
+        if ($period->days() > OperationalReportPeriod::MAX_DAYS) {
+            throw ValidationException::withMessages(['to' => 'Select 366 days or fewer.'])
+                ->redirectTo(route('restaurant.reports', ['section' => 'customers']));
+        }
+
+        return DB::transaction(fn () => response()->view('restaurant.operational-reports', [
+            'printing' => $printing, 'period' => $period,
+            'types' => CustomerAnalyticsService::TYPES,
+            'report' => $customers->report($request->user(), $period),
+            'printDays' => OperationalReportPeriod::MAX_DAYS,
+        ])->header('Cache-Control', 'private, no-store'));
+    }
+
     private function reportData(Request $request, RestaurantReadService $reads, bool $printing = false): array
     {
         $actor = $request->user();
-        $canReconcile = $actor->isAdmin();
-        $creatorQuery = User::query()->where(function ($creators) use ($canReconcile): void {
+        $isAdmin = $actor->isAdmin();
+        $creatorQuery = User::query()->where(function ($creators) use ($isAdmin): void {
             $creators->has('orders');
-            if ($canReconcile) {
+            if ($isAdmin) {
                 $creators->orWhere(fn ($eligible) => $eligible->where('status', 'active')->whereIn('role', User::OFFICE_ROLES));
             }
         });
         $creatorRules = ['nullable', 'integer'];
-        if ($canReconcile) {
+        if ($isAdmin) {
             $creatorRules[] = Rule::exists(User::class, 'id')->where(
                 fn ($query) => $query->whereIn('id', (clone $creatorQuery)->select('id')),
             );
@@ -461,7 +492,7 @@ class RestaurantController extends Controller
             ->when($printing, fn ($query) => $query->whereKey($reportOptions['staff'] ?? 0))
             ->orderBy('name')->get(['id', 'name', 'role']);
 
-        return $report + compact('from', 'to', 'staff', 'reportOptions', 'canReconcile', 'printing');
+        return $report + compact('from', 'to', 'staff', 'reportOptions', 'isAdmin', 'printing');
     }
 
     public function logs(Request $request, RestaurantReadService $reads): View

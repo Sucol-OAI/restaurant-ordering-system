@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OrderActionRequest extends Model
 {
+    public const REVIEWER_ROLES = ['admin', 'manager'];
+
+    public const STATUSES = ['pending', 'approved', 'rejected'];
+
     public const LABELS = [
         'void' => 'Void order',
         'edit' => 'Edit order details',
@@ -21,5 +25,15 @@ class OrderActionRequest extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    public static function canReview(User $user): bool
+    {
+        return $user->isActiveStaff() && in_array($user->role, self::REVIEWER_ROLES, true);
     }
 }

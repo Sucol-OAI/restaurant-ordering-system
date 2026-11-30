@@ -148,13 +148,13 @@ test('dine-in creation by any staff role updates the table, dashboard, details a
     $directoryDocument = new DOMDocument;
     $directoryDocument->loadHTML($directory->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
     $directoryElements = new DOMXPath($directoryDocument);
-    $tableRow = '//tbody/tr[normalize-space(th)="Booking 01"]';
-    expect($directoryElements->evaluate("normalize-space({$tableRow}/td[1])"))->toBe('Occupied')
-        ->and($directoryElements->evaluate("count({$tableRow}/td[2]/div/button[@popovertarget])"))->toBe(1.0)
-        ->and($directoryElements->evaluate("count({$tableRow}/td[2]/*[not(@class='record-actions')])"))->toBe(0.0);
-    $menu = "//*[@id='table-actions-{$table->id}']";
-    expect($directoryElements->evaluate("normalize-space({$menu}/button[1])"))->toBe('View Table')
-        ->and($directoryElements->evaluate("count({$menu}/button[@aria-disabled='true'][contains(.,'Mark Available')])"))->toBe(1.0);
+    $tableCard = "//article[@data-sync-key='{$table->id}'][header/h2[normalize-space(.)='Booking 01']]";
+    $cardActions = "{$tableCard}/div[@class='table-card-actions']";
+    expect($directoryElements->evaluate("normalize-space({$tableCard}/header/span)"))->toBe('Occupied')
+        ->and($directoryElements->evaluate("count({$cardActions}/button[@data-dialog-open='table-view-{$table->id}'])"))->toBe(1.0)
+        ->and($directoryElements->evaluate("count({$cardActions}/button[@disabled][not(@data-dialog-open)][contains(.,'Mark Available')])"))->toBe(1.0)
+        ->and($directoryElements->evaluate("count({$cardActions}//button[@popovertarget])"))->toBe($role === 'cashier' ? 0.0 : 1.0)
+        ->and($directoryElements->evaluate("count(//*[@id='table-release-{$table->id}'])"))->toBe(0.0);
     $details = "//*[@id='table-view-{$table->id}']";
     expect($directoryElements->evaluate("normalize-space({$details}//dt[.='Active order count']/following-sibling::dd)"))->toBe('1')
         ->and($directoryElements->evaluate("normalize-space({$details}//a)"))->toBe($order->order_number);

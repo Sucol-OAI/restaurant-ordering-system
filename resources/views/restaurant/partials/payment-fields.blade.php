@@ -47,6 +47,8 @@
             </label>
             <p class="mod-field-error" data-order-qr-status role="alert" hidden></p>
         </section>
+        <p class="ov-payment-status" data-payment-status role="status" aria-atomic="true"></p>
+        <a class="button button-secondary" data-payment-order-link href="{{ route('restaurant.orders', ['order' => $order->id]) }}" hidden>Open order</a>
     @endif
     <div class="ov-create-section ov-embedded" data-payment-values @if(!$option || $qr) hidden @endif>
         <label class="ov-field"><span data-payment-amount-label>{{ $cash ? 'Cash received' : 'Amount received' }} (₱)</span>

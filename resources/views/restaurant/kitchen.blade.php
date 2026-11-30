@@ -35,6 +35,14 @@
     <p class="sr-only" role="status" data-kitchen-feedback></p>
 
     @if($onDashboard)
+        @include('restaurant.partials.dashboard-metrics', [
+            'metricClass' => 'kitchen-prepared-metrics',
+            'metricLabel' => 'Prepared today',
+            'metrics' => [
+                ['Orders prepared today', $preparedToday['orders'], 'Reached Ready today', 'orders'],
+                ['Items prepared today', $preparedToday['items'], 'Item quantities on Ready tickets', 'menu'],
+            ],
+        ])
         <dl class="kitchen-metrics" aria-label="Kitchen workload totals" data-kitchen-content aria-busy="true">
             @foreach($metrics as $status => [$label, $icon, $detail])
                 <div class="kitchen-card kitchen-{{ $status }}">

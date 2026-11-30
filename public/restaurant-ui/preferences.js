@@ -94,18 +94,20 @@
             if (preset.value !== 'custom') preset.form.requestSubmit();
         });
         syncDates();
-        editDates.hidden = false;
-        toolbar.setAttribute('data-date-toggle-ready', '');
-        const updateDateToggle = () => {
-            const editing = toolbar.hasAttribute('data-date-editing');
-            editDates.setAttribute('aria-expanded', String(editing));
-            editDates.textContent = editing ? 'Close dates' : 'Edit dates';
-        };
-        editDates.addEventListener('click', () => {
-            toolbar.toggleAttribute('data-date-editing');
+        if (editDates && toolbar) {
+            editDates.hidden = false;
+            toolbar.setAttribute('data-date-toggle-ready', '');
+            const updateDateToggle = () => {
+                const editing = toolbar.hasAttribute('data-date-editing');
+                editDates.setAttribute('aria-expanded', String(editing));
+                editDates.textContent = editing ? 'Close dates' : 'Edit dates';
+            };
+            editDates.addEventListener('click', () => {
+                toolbar.toggleAttribute('data-date-editing');
+                updateDateToggle();
+            });
             updateDateToggle();
-        });
-        updateDateToggle();
+        }
     }
 
     document.querySelectorAll('[data-filter-panel]').forEach(panel => {

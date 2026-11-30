@@ -6,70 +6,120 @@
     $canManage = in_array(auth()->user()->role, ['admin', 'manager'], true);
     $canDelete = auth()->user()->isAdmin();
     $focusId = session('table_focus');
+    $stalePage = $tables->total() > 0 && $tables->currentPage() > $tables->lastPage();
 @endphp
-<x-restaurant-management class="admin-screen-tables" title="Table Management" directory="Table directory" description="Check availability, seat guests, and release tables for the next party." route="restaurant.tables"
-    :records="$tables" :columns="['Table number', 'Status', 'Actions']" :add="$canManage ? 'Add Table' : null" search="Search tables" placeholder="Table number"
-    empty-title="No tables yet" :empty-description="$canManage ? 'Add a table to start the directory.' : 'Ask a manager to set up tables for dine-in service.'"
-    :has-records="$counts->isNotEmpty()" :recover-page="true">
-    <x-slot:summary><dl class="admin-report-values stage-table-summary" aria-label="Table availability" @if($focusId && !$tables->contains('id', $focusId)) tabindex="-1" autofocus @endif>
-        @foreach(['available', 'occupied', 'inactive'] as $status)
-            <div><dt><x-restaurant-status :name="$status" /></dt><dd>{{ $counts[$status] ?? 0 }}</dd></div>
+<section class="mod-workspace admin-screen admin-screen-tables">
+    <header class="mod-heading table-heading">
+        <div><h1>Table Management</h1><p>Seat guests or release a table once the party has left.</p></div>
+        @if($canManage)
+            <button class="button button-primary" type="button" data-dialog-open="record-create" aria-haspopup="dialog"><x-restaurant-icon name="plus" /> Add Table</button>
+        @endif
+    </header>
+    @unless(old('_record_form'))<x-restaurant-errors />@endunless
+
+    <dl class="panel stage-table-summary" aria-label="Table availability" @if($focusId && !$tables->contains('id', $focusId)) tabindex="-1" autofocus @endif>
+        @foreach(['Available' => $counts['available'] ?? 0, 'Occupied' => $counts['occupied'] ?? 0, 'Inactive' => $counts['inactive'] ?? 0, 'Total tables' => $counts->sum()] as $label => $count)
+            <div><dt>{{ $label }}</dt><dd>{{ $count }}</dd></div>
         @endforeach
-    </dl></x-slot:summary>
-    <x-slot:filters>
-        <x-restaurant-filter name="status" label="Status" all="All statuses" :options="['available' => 'Available', 'occupied' => 'Occupied', 'inactive' => 'Inactive']" />
-        <x-restaurant-filter name="sort" label="Sort by" :options="['asc' => 'Ascending', 'desc' => 'Descending']" :all="null" selected="{{ request('sort', 'asc') }}" />
-    </x-slot:filters>
-    @foreach($tables as $table)
-        @php
-            $isOccupied = $table->status === 'occupied';
-            $isInactive = $table->status === 'inactive';
-            $hasActiveOrders = $table->activeOrders->isNotEmpty();
-            $activationRestriction = $isOccupied ? 'Table occupied' : ($hasActiveOrders ? 'Active order' : null);
-        @endphp
-        <tr class="restaurant-responsive-row" data-sync-key="{{ $table->id }}">
-            <th scope="row" data-label="Table number">{{ $table->label }}</th>
-            <td data-label="Status"><x-restaurant-status :name="$table->availability()" /></td>
-            <td data-label="Actions">
-                <x-restaurant-actions :id="'table-actions-'.$table->id" :label="$table->label" :autofocus="$focusId === $table->id">
-                    <button class="record-menu-item" type="button" data-dialog-open="table-view-{{ $table->id }}" aria-haspopup="dialog"><x-restaurant-icon name="tables" /> View Table</button>
-                    @unless($isInactive)
-                        <hr class="table-menu-separator">
-                        @if($isOccupied)
-                            <button class="record-menu-item" type="button" @if($hasActiveOrders) aria-disabled="true" @else data-dialog-open="table-release-{{ $table->id }}" aria-haspopup="dialog" @endif>
-                                <x-restaurant-icon name="check" /><span>Mark Available @if($hasActiveOrders)<small>Active order</small>@endif</span>
-                            </button>
-                        @elseif($hasActiveOrders)
-                            <button class="record-menu-item" type="button" aria-disabled="true"><x-restaurant-icon name="tables" /><span>Mark Occupied <small>Active order</small></span></button>
+    </dl>
+
+    <section class="restaurant-directory" aria-label="Table directory">
+        <form class="table-board-filters" method="GET" action="{{ route('restaurant.tables') }}">
+            <label class="mod-filter-field table-board-search"><span>Search tables</span>
+                <span class="table-search-input"><x-restaurant-icon name="search" /><input name="search" type="search" value="{{ request('search') }}" placeholder="Table number"></span>
+            </label>
+            <x-restaurant-filter name="status" label="Status" all="All statuses" :options="['available' => 'Available', 'occupied' => 'Occupied', 'inactive' => 'Inactive']" />
+            <x-restaurant-filter name="sort" label="Sort by" :options="['asc' => 'Number ascending', 'desc' => 'Number descending']" :all="null" selected="{{ request('sort', 'asc') }}" />
+            <div class="table-board-filter-actions">
+                <button class="button button-secondary" type="submit">Apply filters</button>
+                <a class="button button-quiet" href="{{ route('restaurant.tables') }}">Clear filters</a>
+            </div>
+        </form>
+        <p class="management-filter-summary" role="status">{{ $tables->total() }} {{ Str::plural('table', $tables->total()) }}</p>
+        <div class="table-board">
+            @foreach($tables as $table)
+                @php
+                    $isOccupied = $table->status === 'occupied';
+                    $isInactive = $table->status === 'inactive';
+                    $hasActiveOrders = $table->active_orders_exists;
+                    $activeOrder = $table->activeOrders->first();
+                    $activationRestriction = $isOccupied ? 'Table occupied' : ($hasActiveOrders ? 'Active order' : null);
+                    $statusIcon = $isOccupied ? 'tables' : ($isInactive ? 'x' : 'check');
+                @endphp
+                <article class="panel table-card" data-sync-key="{{ $table->id }}" aria-labelledby="table-label-{{ $table->id }}">
+                    <header class="table-card-heading">
+                        <h2 id="table-label-{{ $table->id }}">{{ $table->label }}</h2>
+                        <x-restaurant-status :name="$table->availability()" :icon="$statusIcon" />
+                    </header>
+                    <p class="table-card-context muted" id="table-context-{{ $table->id }}">
+                        @if($hasActiveOrders)
+                            Active order in progress @if($activeOrder) · {{ $activeOrder->order_number }} @endif
+                        @elseif($isInactive)
+                            Unavailable for seating
+                        @elseif($isOccupied)
+                            No active order · confirm guests have left
                         @else
-                            <form method="POST" action="{{ route('restaurant.tables.status', $table) }}">
+                            Ready to seat
+                        @endif
+                    </p>
+                    <div class="table-card-actions">
+                        @if($isOccupied)
+                            <button class="button button-secondary" type="button" aria-label="Mark {{ $table->label }} available" aria-describedby="table-context-{{ $table->id }}"
+                                @if($hasActiveOrders) disabled @else data-dialog-open="table-release-{{ $table->id }}" aria-haspopup="dialog" @endif>Mark Available</button>
+                        @elseif(!$isInactive && $hasActiveOrders)
+                            <button class="button button-secondary" type="button" aria-label="Mark {{ $table->label }} occupied" aria-describedby="table-context-{{ $table->id }}" disabled>Mark Occupied</button>
+                        @elseif(!$isInactive)
+                            <form class="table-card-seat" method="POST" action="{{ route('restaurant.tables.status', $table) }}">
                                 @csrf @method('PATCH')
                                 @include('restaurant.partials.table-state-fields', ['targetStatus' => 'occupied'])
-                                <button class="record-menu-item" type="submit"><x-restaurant-icon name="tables" /> Mark Occupied</button>
+                                <button class="button button-secondary" type="submit" aria-label="Mark {{ $table->label }} occupied">Mark Occupied</button>
                             </form>
                         @endif
-                    @endunless
-                    @if($canManage)
-                        <hr class="table-menu-separator">
-                        <button class="record-menu-item" type="button" data-dialog-open="table-edit-{{ $table->id }}" aria-haspopup="dialog"><x-restaurant-icon name="edit" /> Edit Table</button>
-                        <button class="record-menu-item" type="button" @if($activationRestriction) aria-disabled="true" @else data-dialog-open="table-activation-{{ $table->id }}" aria-haspopup="dialog" @endif>
-                            <x-restaurant-icon :name="$isInactive ? 'check' : 'x'" />
-                            <span>{{ $isInactive ? 'Activate' : 'Deactivate' }} @if($activationRestriction)<small>{{ $activationRestriction }}</small>@endif</span>
-                        </button>
-                        @if($canDelete && !$table->orders_exists && !$isOccupied)
-                            <button class="record-menu-item record-menu-danger" type="button" data-dialog-open="table-delete-{{ $table->id }}" aria-haspopup="dialog"><x-restaurant-icon name="trash" /> Delete Table</button>
+                        <button class="button button-quiet" type="button" data-dialog-open="table-view-{{ $table->id }}" aria-label="View {{ $table->label }}" aria-haspopup="dialog"
+                            @if(!$canManage && $focusId === $table->id) autofocus @endif>View table</button>
+                        @if($canManage)
+                            <x-restaurant-actions :id="'table-actions-'.$table->id" :label="$table->label" :autofocus="$focusId === $table->id">
+                                <button class="record-menu-item" type="button" data-dialog-open="table-edit-{{ $table->id }}" aria-haspopup="dialog"><x-restaurant-icon name="edit" /> Edit Table</button>
+                                <button class="record-menu-item" type="button" @if($activationRestriction) aria-disabled="true" @else data-dialog-open="table-activation-{{ $table->id }}" aria-haspopup="dialog" @endif>
+                                    <x-restaurant-icon :name="$isInactive ? 'check' : 'x'" />
+                                    <span>{{ $isInactive ? 'Activate' : 'Deactivate' }} @if($activationRestriction)<small>{{ $activationRestriction }}</small>@endif</span>
+                                </button>
+                                @if($canDelete && !$table->orders_exists && !$isOccupied)
+                                    <button class="record-menu-item record-menu-danger" type="button" data-dialog-open="table-delete-{{ $table->id }}" aria-haspopup="dialog"><x-restaurant-icon name="trash" /> Delete Table</button>
+                                @endif
+                            </x-restaurant-actions>
                         @endif
-                    @endif
-                </x-restaurant-actions>
-            </td>
-        </tr>
-    @endforeach
-</x-restaurant-management>
+                    </div>
+                </article>
+            @endforeach
+        </div>
+        @if($stalePage)
+            <div class="mod-empty">
+                <h2>This page is no longer available</h2>
+                <p>Return to the first page of the current results.</p>
+                <a class="button button-secondary" href="{{ $tables->url(1) }}">Go to first page</a>
+            </div>
+        @elseif($tables->isEmpty())
+            <div class="mod-empty">
+                <h2>{{ $counts->isEmpty() ? 'No tables yet' : 'No matching tables' }}</h2>
+                @if($counts->isEmpty())
+                    <p>{{ $canManage ? 'Add a table to start the directory.' : 'Ask a manager to set up tables for dine-in service.' }}</p>
+                @else
+                    <p>Clear the filters to see all tables.</p>
+                    <a class="button button-secondary" href="{{ route('restaurant.tables') }}">Clear filters</a>
+                @endif
+            </div>
+        @endif
+        @unless($stalePage)
+            <x-restaurant-pagination :records="$tables" label="tables" />
+        @endunless
+    </section>
+</section>
 @if($canManage)
     @include('restaurant.partials.table-form', ['table' => null])
 @endif
 @foreach($dialogTables as $table)
-    @php($hasActiveOrders = $table->activeOrders->isNotEmpty())
+    @php($hasActiveOrders = $table->active_orders_exists)
     @if($canManage) @include('restaurant.partials.table-form') @endif
     <x-restaurant-dialog :id="'table-view-'.$table->id" :title="$table->label" caption="Restaurant table" width="compact">
         <dl class="ov-info-list">
@@ -88,7 +138,7 @@
             @else
                 <p>This table is ready for customers.</p>
             @endif
-            @if($hasActiveOrders)
+            @if($table->activeOrders->isNotEmpty())
                 <ul class="table-related-orders" aria-label="Active orders">
                     @foreach($table->activeOrders as $order)
                         <li><a class="restaurant-order-reference" href="{{ route('restaurant.orders', ['order' => $order->id]) }}">{{ $order->order_number }}</a><x-restaurant-status :name="$order->status" /></li>
