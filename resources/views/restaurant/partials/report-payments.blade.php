@@ -67,16 +67,17 @@
                     <div class="mod-table-wrap report-recorded-wrap">
                         <table class="mod-table admin-table report-recorded-table">
                             <caption class="sr-only">Recorded payments</caption>
-                            <thead><tr><th scope="col">Payment date</th><th scope="col">Order</th><th scope="col">Method</th><th scope="col">Order status</th><th class="numeric" scope="col">Paid order value</th>@if($canReconcile)<th class="numeric" scope="col">Amount received</th><th class="numeric" scope="col">Cash change</th>@endif</tr></thead>
+                            <thead><tr><th scope="col">Payment date</th><th scope="col">Order</th><th scope="col">Method</th><th scope="col">Order status</th><th class="numeric" scope="col">Paid order value</th>@if($canReconcile)<th scope="col">Staff</th><th class="numeric" scope="col">Amount received</th><th class="numeric" scope="col">Cash change</th>@endif</tr></thead>
                             <tbody>
                                 @foreach($payments as $payment)
                                     <tr class="restaurant-responsive-row">
                                         <td data-label="Payment date"><time datetime="{{ $payment->paid_at->toIso8601String() }}"><span>{{ \App\Services\RestaurantBusinessDay::local($payment->paid_at)->format('j M Y') }}</span><small>{{ \App\Services\RestaurantBusinessDay::local($payment->paid_at)->format('H:i') }}</small></time></td>
                                         <th scope="row" data-label="Order"><a class="restaurant-order-reference" data-order-preview href="{{ route('restaurant.orders', ['order' => $payment->order_id]) }}">{{ $payment->order->order_number }}</a></th>
-                                        <td data-label="Method">{{ $methodChoices[$payment->payment_method] }}</td>
+                                        <td data-label="Method">{{ $methodChoices[$payment->payment_method] }} @if($payment->status === 'refunded')<small>Refunded</small>@endif</td>
                                         <td data-label="Order status"><x-restaurant-status :name="$payment->order->status" /></td>
                                         <td class="numeric" data-label="Paid order value"><strong>₱{{ number_format($payment->order->total_amount, 2) }}</strong></td>
                                         @if($canReconcile)
+                                            <td data-label="Staff">{{ $payment->order->cashier?->name ?? '—' }}@if($payment->recorded_by_name)<small>Paid to {{ $payment->recorded_by_name }}</small>@endif</td>
                                             <td class="numeric" data-label="Amount received">₱{{ number_format($payment->amount_received, 2) }}</td>
                                             <td class="numeric" data-label="Cash change">{{ $payment->payment_method === 'cash' ? '₱'.number_format($payment->change_amount, 2) : '—' }}</td>
                                         @endif

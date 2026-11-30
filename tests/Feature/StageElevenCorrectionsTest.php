@@ -10,6 +10,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoStaffSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -62,7 +63,10 @@ test('only a successful single-use reset revokes existing database sessions of t
     foreach ([$staff, $staff, $other] as $index => $user) {
         DB::table('sessions')->insert([
             'id' => $sessionIds[$index], 'user_id' => $user->id, 'last_activity' => now()->timestamp,
-            'payload' => base64_encode(json_encode([$guard->getName() => $user->id], JSON_THROW_ON_ERROR)),
+            'payload' => base64_encode(json_encode([
+                $guard->getName() => $user->id,
+                'pos.identity' => hash('sha256', implode('|', [$user->id, $user->role, $user->getAuthPassword(), $user->getRememberToken() ?? ''])),
+            ], JSON_THROW_ON_ERROR)),
         ]);
     }
 
@@ -89,6 +93,7 @@ test('only a successful single-use reset revokes existing database sessions of t
     $this->withCookie($sessionCookie, $sessionIds[1])->withCookie($recallerName, $recaller)
         ->getJson(route('workspace.revisions'))->assertUnauthorized();
     Auth::forgetGuards();
+    Cache::put('pos:'.hash('sha256', $sessionIds[2]).':activity', now()->timestamp, 600);
     $this->withCookie($sessionCookie, $sessionIds[2])->get(route('dashboard'))->assertOk();
     $this->assertAuthenticatedAs($other);
 
@@ -104,7 +109,7 @@ test('the maximum payable amount and quantity are persisted without rounding or 
     $staff = User::factory()->create(['role' => 'cashier']);
     $item = MenuItemVariant::factory()->create(['price' => '0.01']);
     $payload = [
-        'submission_key' => (string) Str::uuid(), 'order_type' => 'takeout',
+        'submission_key' => (string) Str::uuid(), 'customer_count' => 1, 'order_type' => 'takeout',
         'items' => [['menu_item_id' => $item->menu_item_id, 'variant_id' => $item->id, 'quantity' => '4294967295']],
     ];
 
@@ -129,7 +134,7 @@ test('invalid order quantities and calculated totals roll back every related eff
         'total' => [$line, $line],
         default => [$line],
     };
-    $payload = ['order_type' => 'dine_in', 'table_selection' => $table->orderSelection(), 'items' => $lines, 'notes' => 'Retain this cart'];
+    $payload = ['customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(), 'items' => $lines, 'notes' => 'Retain this cart'];
     $revisions = app(WorkspaceRevisionService::class)->versions(['orders', 'tables']);
 
     $this->actingAs($staff)->from(route('restaurant.orders', ['view' => 'create']))
@@ -150,13 +155,13 @@ test('invalid order quantities and calculated totals roll back every related eff
 test('payment and checkout drafts reject tender outside database precision or range', function (string $amount) {
     $staff = User::factory()->create(['role' => 'cashier']);
     $item = MenuItemVariant::factory()->create(['price' => '25.00']);
-    $orderPayload = ['order_type' => 'takeout', 'items' => [['menu_item_id' => $item->menu_item_id, 'quantity' => 1, 'variant_id' => $item->id]]];
+    $orderPayload = ['customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->menu_item_id, 'quantity' => 1, 'variant_id' => $item->id]]];
     $this->actingAs($staff)->post(route('restaurant.orders.store'), $orderPayload)->assertSessionHasNoErrors();
     $order = Order::sole();
     $before = app(WorkspaceRevisionService::class)->versions(['orders', 'tables']);
 
     $this->post(route('restaurant.orders.store'), $orderPayload + ['amount_received' => $amount])->assertSessionHasErrors('amount_received');
-    $this->post(route('restaurant.orders.pay', $order), ['payment_method' => 'gcash', 'amount_received' => $amount, 'reference_number' => 'SYNTHETIC'])
+    $this->post(route('restaurant.orders.pay', $order), ['payment_method' => 'credit_card', 'card_network' => 'BDO', 'amount_received' => $amount, 'reference_number' => 'SYNTHETIC'])
         ->assertSessionHasErrors('amount_received')->assertSessionHasInput('amount_received', $amount);
 
     $this->assertDatabaseCount('orders', 1);

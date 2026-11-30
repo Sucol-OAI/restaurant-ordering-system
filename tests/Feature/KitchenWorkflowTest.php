@@ -17,7 +17,7 @@ function kitchenOrderPayload(array $overrides = []): array
 
     return [...[
         'submission_key' => (string) Str::uuid(),
-        'order_type' => 'takeout',
+        'customer_count' => 1, 'order_type' => 'takeout',
         'customer_name' => 'Private customer',
         'notes' => 'Pack utensils',
         'items' => [[
@@ -34,6 +34,7 @@ test('kitchen sign in ignores intended office URLs and only grants the kitchen a
 
     $this->withSession(['url.intended' => route('restaurant.reports')])
         ->post(route('login'), ['email' => $kitchen->email, 'password' => 'password'])->assertRedirect(route('kitchen.dashboard'));
+    $this->withCredentials()->withCookie(session()->getName(), session()->getId());
     $this->get(route('dashboard'))->assertRedirect(route('kitchen.dashboard'));
     $this->get(route('kitchen.dashboard'))->assertOk()->assertSee('Kitchen Staff')->assertSee('Open KDS')->assertDontSee('Create Order');
     $this->get(route('kitchen.kds'))->assertOk();
@@ -46,6 +47,7 @@ test('kitchen sign in ignores intended office URLs and only grants the kitchen a
     $this->put(route('password.update'), [
         'current_password' => 'password', 'password' => 'chef-password', 'password_confirmation' => 'chef-password',
     ])->assertSessionHasNoErrors();
+    $this->withCookie(session()->getName(), session()->getId());
     $this->get(route('restaurant.notifications'))->assertOk();
     $this->getJson(route('workspace.revisions'))->assertOk()->assertJsonMissingPath('tables');
 
@@ -189,7 +191,7 @@ test('submission retries return the same occupied dine-in order and reject chang
     $cashier = User::factory()->create();
     $otherCashier = User::factory()->create();
     $table = RestaurantTable::factory()->create();
-    $payload = kitchenOrderPayload(['order_type' => 'dine_in', 'table_selection' => $table->orderSelection()]);
+    $payload = kitchenOrderPayload(['customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $table->orderSelection()]);
     $this->actingAs($cashier);
     $tableRevision = $this->getJson(route('workspace.tables'))->json('revision');
     $this->post(route('restaurant.orders.store'), $payload)->assertSessionHasNoErrors();
@@ -204,7 +206,7 @@ test('submission retries return the same occupied dine-in order and reject chang
     $this->getJson(route('workspace.tables', ['revision' => $tableRevision]))->assertJsonPath('changed', true)
         ->assertJsonPath('tables.0.status', 'occupied')->assertJsonPath('tables.0.has_active_order', true);
     $this->actingAs($otherCashier)->getJson(route('restaurant.orders.submission', ['key' => $payload['submission_key']]))->assertNotFound();
-    $this->post(route('restaurant.orders.store'), [...$payload, 'order_type' => 'takeout'])->assertSessionHasNoErrors();
+    $this->post(route('restaurant.orders.store'), [...$payload, 'customer_count' => 1, 'order_type' => 'takeout'])->assertSessionHasNoErrors();
     $this->assertDatabaseCount('orders', 2);
 });
 
@@ -229,10 +231,10 @@ test('stale cancellation fails after payment and a failed notification rolls pay
 
     $this->post($pay, $payment)->assertSessionHasNoErrors();
     $cancel = route('restaurant.orders.update', $order);
-    $this->patch($cancel, ['status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid'])
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->patch($cancel, ['status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid'])
         ->assertSessionHasErrors('status');
     expect($order->refresh()->status)->toBe('pending');
-    $this->patch($cancel, ['status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'paid'])
+    $this->patch($cancel, ['status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'paid'])
         ->assertSessionHasNoErrors();
     expect($order->payment()->sole()->status)->toBe('paid')
         ->and($kitchen->notifications()->count())->toBe(2);
@@ -286,11 +288,12 @@ test('notification matrix, role visibility, safe destinations and independent re
     expect($kinds($cashier))->toBe(['preparing'])->and($kinds($otherCashier))->toBe([]);
     $this->actingAs($secondKitchen)->postJson($claim($otherNotice))->assertJsonPath('claimed', false);
     $orders->updateStatus($order, 'ready', $admin, 'preparing');
-    expect($kinds($cashier))->toBe(['preparing', 'ready'])->and($kinds($otherCashier))->toBe(['ready']);
-    $ready = $otherCashier->notifications()->sole();
-    $this->actingAs($otherCashier)->postJson($claim($ready))->assertJsonPath('alert_kind', 'ready');
+    expect($kinds($cashier))->toBe(['preparing', 'ready'])->and($kinds($otherCashier))->toBe([]);
+    $ready = $cashier->notifications()->where('event_key', 'order:'.$order->id.':ready')->sole();
+    $this->actingAs($otherCashier)->postJson($claim($ready))->assertNotFound();
+    $this->actingAs($cashier)->postJson($claim($ready))->assertJsonPath('alert_kind', 'ready');
     $orders->updateStatus($order, 'completed', $cashier, 'ready');
-    expect($kinds($otherCashier))->toBe(['ready']);
+    expect($kinds($otherCashier))->toBe([]);
 
     $unpaid = $orders->create([...$payload, 'submission_key' => (string) Str::uuid()], $cashier);
     $orders->updateStatus($unpaid, 'cancelled', $admin, 'pending', 'unpaid');
@@ -301,7 +304,7 @@ test('notification matrix, role visibility, safe destinations and independent re
     $orders->updateStatus($paid, 'preparing', $manager, 'pending');
     $orders->updateStatus($paid, 'cancelled', $manager, 'preparing', 'paid');
     expect($kinds($admin))->toBe(['cancelledPreparing'])->and($kinds($manager))->toBe([])
-        ->and($kinds($otherCashier))->toBe(['cancelledPreparing', 'ready']);
+        ->and($kinds($otherCashier))->toBe([]);
     $adminNotice = $admin->notifications()->sole();
     $this->actingAs($admin)->getJson(route('restaurant.notifications.sync'))->assertJsonPath('recent.0.visual_alert', false);
     $this->postJson($claim($adminNotice))->assertJsonPath('claimed', false);

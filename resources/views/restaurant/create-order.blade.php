@@ -9,27 +9,43 @@
     $hasEligibleTable = isset($tableOptions['available']) || ($tableOptions['occupied'] ?? collect())->contains('active_orders_exists', false);
 @endphp
 <section class="mod-workspace ov-workspace ov-create-workspace">
-    <header class="mod-heading"><div><h1>Create Order</h1><p>Choose menu items, add order details, and review the cart before saving.</p></div></header>
     <div class="ov-pos-layout" data-order-workspace>
         <section class="ov-catalog" aria-labelledby="ov-menu-title">
-            <header class="ov-catalog-title"><h2 id="ov-menu-title">Menu</h2><p role="status" data-catalog-count>{{ $menuItems->count() }} {{ Str::plural('item', $menuItems->count()) }}</p></header>
-            <div class="ov-catalog-search">
+            <header class="ov-create-header">
+                <h1>Create Order</h1>
+                <div class="ov-catalog-search">
                 <label class="mod-search"><x-restaurant-icon name="search" /><span class="sr-only">Search menu items</span>
                     <input type="search" placeholder="Search menu items" data-catalog-search>
                 </label>
                 <a class="button button-secondary ov-jump" href="#ov-cart-title" aria-label="View cart, 0 items" data-cart-jump>View cart <span data-cart-count>0</span></a>
+                </div>
+            </header>
+            <div class="ov-create-hero">
+                <div>
+                    <h2>Build your order</h2>
+                    <p>Browse the menu, add items, and review the cart.</p>
+                </div>
             </div>
+
+            <header class="ov-catalog-title"><h2>Categories</h2></header>
             <div class="ov-category-row" role="group" aria-label="Menu category">
-                <button class="button button-secondary" type="button" data-catalog-category="" aria-pressed="true">All items</button>
+                <button class="button button-secondary" type="button" data-catalog-category="" aria-pressed="true"><x-restaurant-icon name="grid" :size="23" /> All items</button>
                 @foreach($menuItems->pluck('category.category_name')->unique()->sort() as $category)
-                    <button class="button button-secondary" type="button" data-catalog-category="{{ $category }}" aria-pressed="false">{{ $category }}</button>
+                    <button class="button button-secondary" type="button" data-catalog-category="{{ $category }}" aria-pressed="false"><x-restaurant-icon name="cutlery" :size="23" /> {{ $category }}</button>
                 @endforeach
             </div>
-            <ul class="ov-products" aria-label="Menu items">
+            <header class="ov-catalog-title"><h2 id="ov-menu-title">Menu items</h2><p role="status" data-catalog-count>{{ $menuItems->count() }} {{ Str::plural('item', $menuItems->count()) }}</p></header>
+            <ul class="ov-products" aria-labelledby="ov-menu-title">
                 @foreach($menuItems as $item)
                     @php($orderable = $item->isOrderable())
                     <li class="panel ov-product" data-product="{{ $item->id }}" data-product-name="{{ $item->name }}" data-category="{{ $item->category->category_name }}" data-availability="{{ $orderable ? 'available' : 'unavailable' }}">
-                        @if($item->image_url)<div class="ov-product-photo"><img src="{{ $item->image_url }}" alt="" loading="lazy"></div>@endif
+                        <div class="ov-product-photo">
+                            @if($item->image_url)
+                                <img src="{{ $item->image_url }}" alt="" loading="lazy">
+                            @else
+                                <x-restaurant-icon name="cutlery" :size="34" />
+                            @endif
+                        </div>
                         <div class="ov-product-body">
                             <div class="ov-product-meta"><span class="ov-category">{{ $item->category->category_name }}</span> <x-restaurant-status :name="$orderable ? 'available' : 'unavailable'" /></div>
                             <h3>{{ $item->name }}</h3>
@@ -39,7 +55,7 @@
                                 @foreach($item->variants as $variant)<option value="{{ $variant->id }}" data-price="{{ $variant->price }}">{{ $variant->label }} · ₱{{ number_format($variant->price, 2) }}</option>@endforeach
                             </select></label>
                             <div class="ov-product-foot"><strong class="numeric" data-product-price>₱{{ number_format($item->price, 2) }}</strong>
-                                <button class="button button-secondary" type="button" data-cart-add @disabled(!$orderable) aria-label="Add {{ $item->name }}"><x-restaurant-icon name="plus" :size="16" /> Add</button>
+                                <button class="button button-primary" type="button" data-cart-add @disabled(!$orderable) aria-label="Add {{ $item->name }}"><x-restaurant-icon name="plus" :size="16" /> Add</button>
                             </div>
                         </div>
                     </li>
@@ -53,6 +69,22 @@
                     <button class="button button-secondary" type="button" data-catalog-clear>Clear filters</button>
                 @endif
             </div>
+
+            @if($recentOrders->isNotEmpty())
+                <section class="ov-recent-orders" aria-labelledby="ov-recent-title">
+                    <header><h2 id="ov-recent-title">Recent orders</h2><a href="{{ route('restaurant.orders') }}">View all orders</a></header>
+                    <ul class="ov-recent-grid">
+                        @foreach($recentOrders as $recentOrder)
+                            <li><a href="{{ route('restaurant.orders', ['order' => $recentOrder->id]) }}">
+                                <x-restaurant-icon name="orders" />
+                                <span><strong>{{ $recentOrder->order_number }}</strong>
+                                    <small>{{ $recentOrder->items->first()?->displayName() ?? 'Order details' }} · ₱{{ number_format($recentOrder->total_amount, 2) }}</small>
+                                </span>
+                            </a></li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
         </section>
 
         <aside class="panel ov-cart" aria-labelledby="ov-cart-title">
@@ -74,6 +106,7 @@
                         <label><input type="radio" name="order_type" value="takeout" @checked(old('order_type') === 'takeout')> Takeout</label>
                         </div>
                     </fieldset>
+                    <label class="ov-field"><span>Customer count</span><input type="number" name="customer_count" min="1" max="1000" step="1" required value="{{ old('customer_count') }}"></label>
                     <label class="ov-field"><span>Customer name <small class="muted">(optional)</small></span><input name="customer_name" maxlength="120" placeholder="Walk-in" value="{{ old('customer_name') }}"></label>
                     <label class="ov-field" data-table-assignment><span>Dine-in table <small class="muted">(required)</small></span>
                         <select name="table_selection" data-table-feed="{{ route('workspace.tables') }}" aria-describedby="order-table-help{{ $errors->has('table_selection') ? ' order-table-error' : '' }}" @if($errors->has('table_selection')) aria-invalid="true" @endif>
@@ -90,10 +123,13 @@
                                     </optgroup>
                                 @endif
                             @endforeach
-                        </select><small class="mod-muted" id="order-table-help">Choose an Available table for arriving guests. Choose Seated party only for guests already at that table.</small>
+                        </select><small class="mod-muted" id="order-table-help">Use Available for arriving guests and Seated party for guests already at the table.</small>
                         @error('table_selection')<small id="order-table-error" class="mod-field-error">{{ $message }}</small>@enderror
                     </label>
-                    <label class="ov-field"><span>Order notes <small class="muted">(optional)</small></span><textarea name="notes" rows="2" maxlength="500" placeholder="Instructions for the whole order">{{ old('notes') }}</textarea></label>
+                    <details class="ov-cart-note" @if(filled(old('notes'))) open @endif>
+                        <summary>Add order notes <small class="muted">(optional)</small></summary>
+                        <label class="ov-field"><span class="sr-only">Order notes</span><textarea name="notes" rows="2" maxlength="500" placeholder="Instructions for the whole order">{{ old('notes') }}</textarea></label>
+                    </details>
                 </section>
                 <section class="ov-cart-items" aria-labelledby="cart-items-title">
                     <h3 id="cart-items-title">Selected menu items</h3>
@@ -116,7 +152,13 @@
 
         <template data-cart-template>
             <li class="ov-cart-line">
-                <div class="ov-cart-line-heading"><div><strong data-line-name></strong><span data-line-price></span></div><strong data-line-total></strong></div>
+                <div class="ov-cart-line-heading">
+                    <div class="ov-cart-item-identity">
+                        <img data-line-photo alt="" hidden>
+                        <div><strong data-line-name></strong><span data-line-price></span></div>
+                    </div>
+                    <strong data-line-total></strong>
+                </div>
                 <p class="mod-field-error" data-line-unavailable hidden></p>
                 <label class="ov-field" data-line-size><span>Size</span><select data-line-field="variant_id"></select></label>
                 <div class="ov-qty-row">

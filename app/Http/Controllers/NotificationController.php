@@ -89,7 +89,7 @@ class NotificationController extends Controller
             if ($staffDirectory || $historyPage !== null || $recent->contains('type', 'account-deletion')) {
                 $resources[] = StaffAccountAccess::REVISION;
             }
-            $versions = $resources ? $revisions->versions($resources) : [];
+            $versions = $resources ? $revisions->versionsFor($user, $resources) : [];
             $historyState = $historyPage === null ? null : (clone $visible)->forPage($historyPage, 20)->get(['id', 'read_at']);
             $version = hash('sha256', json_encode([
                 $user->id, $user->role, $unread, $recent, $versions, $historyPage, $historyState,
@@ -112,7 +112,7 @@ class NotificationController extends Controller
                         $query->orWhereIn('id', DB::query()->fromSub($fresh, 'fresh_notifications')->select('id'));
                     }
                 })->get();
-                $orders = $inbox->referencedOrders($notifications);
+                $orders = $inbox->referencedOrders($user, $notifications);
                 $destinations = $inbox->notificationDestinations($user, $notifications, $orders);
                 $rows = $notifications->map(function (DatabaseNotification $notification) use ($user, $inbox, $orders, $destinations): array {
                     $kind = $notification->data['kind'] ?? null;

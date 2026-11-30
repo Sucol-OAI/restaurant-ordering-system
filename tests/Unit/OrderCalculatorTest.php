@@ -2,7 +2,8 @@
 
 use App\Domain\Orders\OrderCalculator;
 use App\Domain\Payments\CashPayment;
-use App\Domain\Payments\GCashPayment;
+use App\Domain\Payments\PaymentOption;
+use App\Domain\Payments\ReferencedPayment;
 
 it('calculates order line totals and subtotal', function () {
     $calculator = new OrderCalculator;
@@ -24,6 +25,6 @@ it('rejects insufficient cash', function () {
     (new CashPayment)->process(150.00, 100.00);
 })->throws(InvalidArgumentException::class);
 
-it('requires a GCash reference and exact amount', function () {
-    (new GCashPayment)->process(150.00, 150.00, null);
+it('requires a card approval reference', function () {
+    (new ReferencedPayment(PaymentOption::CreditCard))->process(150.00, 150.00, null);
 })->throws(InvalidArgumentException::class);

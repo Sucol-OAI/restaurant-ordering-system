@@ -22,7 +22,7 @@ test('cashiers can place a sized dine-in order and the table remains occupied th
     $variant = MenuItemVariant::factory()->create(['label' => '22oz', 'price' => 55]);
     $checkout = route('restaurant.orders', ['view' => 'create']);
     $payload = [
-        'order_type' => 'dine_in',
+        'customer_count' => 1, 'order_type' => 'dine_in',
         'table_selection' => $table->orderSelection(),
         'customer_name' => 'Walk-in Guest',
         'notes' => 'Bring water first',
@@ -80,41 +80,41 @@ test('dine-in requires an eligible table, and takeout never occupies one', funct
     $cashier = User::factory()->create(['role' => 'cashier', 'status' => 'active']);
     $table = RestaurantTable::factory()->inactive()->create();
     $variant = MenuItemVariant::factory()->create();
-    $payload = ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]]];
+    $payload = ['customer_count' => 1, 'order_type' => 'dine_in', 'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]]];
 
     $this->actingAs($cashier)->post(route('restaurant.orders.store'), $payload)->assertSessionHasErrors('table_selection');
     $this->post(route('restaurant.orders.store'), [...$payload, 'table_selection' => '999999999999999999999:available:0'])->assertSessionHasErrors('table_selection');
     $this->post(route('restaurant.orders.store'), [...$payload, 'table_selection' => $table->id.':available:0'])->assertSessionHasErrors('table_selection');
-    $this->post(route('restaurant.orders.store'), [...$payload, 'order_type' => 'takeout', 'table_selection' => $table->orderSelection()])->assertSessionHasNoErrors();
+    $this->post(route('restaurant.orders.store'), [...$payload, 'customer_count' => 1, 'order_type' => 'takeout', 'table_selection' => $table->orderSelection()])->assertSessionHasNoErrors();
 
     expect(Order::sole()->restaurant_table_id)->toBeNull();
 });
 
 test('prepared GCash details do not record payment and cancellation leaves the table occupied', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
     $cashier = User::factory()->create(['role' => 'cashier', 'status' => 'active']);
     $table = RestaurantTable::factory()->create();
     $variant = MenuItemVariant::factory()->create(['price' => 55]);
 
     $this->actingAs($cashier)->post(route('restaurant.orders.store'), [
-        'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
+        'customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
         'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => 1]],
-        'payment_method' => 'gcash', 'amount_received' => 55, 'reference_number' => 'DEMO-55',
-    ])->assertSessionHas('prepared_payment.reference_number', 'DEMO-55')->assertSessionHasNoErrors();
+        'payment_method' => 'gcash',
+    ])->assertSessionHas('prepared_payment.payment_method', 'gcash')->assertSessionHasNoErrors();
 
     $order = Order::sole();
     $payment = route('restaurant.orders.pay', $order);
     expect($order->payment()->exists())->toBeFalse();
-    $this->post($payment, ['payment_method' => 'gcash', 'amount_received' => 55])->assertSessionHasErrors('payment');
-    $details = ['payment_method' => 'gcash', 'reference_number' => 'DEMO-55'];
-    $this->post($payment, [...$details, 'amount_received' => 56])->assertSessionHasErrors('payment');
-    $this->post($payment, [...$details, 'amount_received' => 55])->assertSessionHasNoErrors();
-    $this->post($payment, [...$details, 'amount_received' => 55])->assertSessionHasErrors('payment');
-    $this->patch(route('restaurant.orders.update', $order), [
-        'status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'paid',
+    $this->post($payment, ['payment_method' => 'gcash'])->assertSessionHasErrors('qr_receipt_confirmed');
+    $details = ['payment_method' => 'gcash', 'qr_receipt_confirmed' => '1'];
+    $this->post($payment, $details)->assertSessionHasNoErrors();
+    $this->post($payment, $details)->assertSessionHasErrors('payment');
+    $this->actingAs($admin)->patch(route('restaurant.orders.update', $order), [
+        'status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'paid',
     ])->assertSessionHasNoErrors();
 
     expect($order->refresh()->status)->toBe('cancelled')
-        ->and($order->payment()->sole()->reference_number)->toBe('DEMO-55')
+        ->and($order->payment()->sole()->reference_number)->toBeNull()
         ->and($table->activeOrders()->exists())->toBeFalse()
         ->and($table->refresh()->availability())->toBe('occupied');
 });
@@ -127,7 +127,7 @@ test('order notifications stay scoped and cannot be marked read by another staff
     $item = MenuItemVariant::factory()->create();
 
     $this->actingAs($cashier)->post(route('restaurant.orders.store'), [
-        'order_type' => 'takeout',
+        'customer_count' => 1, 'order_type' => 'takeout',
         'items' => [['menu_item_id' => $item->menu_item_id, 'quantity' => 1]],
     ])->assertSessionHasNoErrors();
     $order = Order::sole();
@@ -135,18 +135,19 @@ test('order notifications stay scoped and cannot be marked read by another staff
     $this->post(route('restaurant.orders.pay', $order), [
         'payment_method' => 'cash', 'amount_received' => 200,
     ])->assertSessionHasNoErrors();
-    $this->patch(route('restaurant.orders.update', $order), [
-        'status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'paid',
+    $this->actingAs($admin)->patch(route('restaurant.orders.update', $order), [
+        'status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'paid',
     ])->assertSessionHasNoErrors();
-    $adminNotice = $admin->unreadNotifications()->sole();
-    expect($manager->unreadNotifications()->sole()->data['kind'])->toBe('cancelledPaid')
-        ->and($otherCashier->notifications()->count())->toBe(1)
-        ->and($cashier->notifications()->count())->toBe(0);
+    $managerNotice = $manager->unreadNotifications()->sole();
+    expect($managerNotice->data['kind'])->toBe('cancelledPaid')
+        ->and($otherCashier->notifications()->count())->toBe(0)
+        ->and($cashier->notifications()->count())->toBe(1);
+    $adminNotice = $cashier->unreadNotifications()->sole();
 
     $this->actingAs($manager)->patch(route('restaurant.notifications.read', $adminNotice->id))->assertNotFound();
-    $this->actingAs($admin)->get(route('restaurant.notifications'))->assertOk()->assertSee($order->order_number)->assertSee('Mark read');
+    $this->actingAs($cashier)->get(route('restaurant.notifications'))->assertOk()->assertSee($order->order_number)->assertSee('Mark read');
     $this->patch(route('restaurant.notifications.read', $adminNotice->id), ['history' => '1'])->assertRedirect(route('restaurant.notifications'));
-    expect($admin->unreadNotifications()->count())->toBe(0);
+    expect($cashier->unreadNotifications()->count())->toBe(0);
     $this->get(route('restaurant.notifications'))->assertOk()->assertDontSee('Mark read');
 
     $managerNotice = $manager->unreadNotifications()->sole();
@@ -162,7 +163,7 @@ test('the cashier order finder searches the ledger and keeps the selected status
     foreach (['Audit guest', 'Other guest'] as $name) {
         $this->post(route('restaurant.orders.store'), [
             'customer_name' => $name,
-            'order_type' => 'takeout',
+            'customer_count' => 1, 'order_type' => 'takeout',
             'items' => [['menu_item_id' => $item->id, 'quantity' => 1]],
         ])->assertSessionHasNoErrors();
     }
@@ -185,7 +186,7 @@ test('the reports group saved sales by payment date and retain the approved cont
 
     foreach ([1, 2] as $quantity) {
         $orderUrl = $this->post(route('restaurant.orders.store'), [
-            'order_type' => 'takeout',
+            'customer_count' => 1, 'order_type' => 'takeout',
             'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => $quantity]],
         ])->assertSessionHasNoErrors()->headers->get('Location');
         parse_str(parse_url($orderUrl, PHP_URL_QUERY), $query);
@@ -231,7 +232,7 @@ test('protected workspaces enforce the approved role matrix', function (string $
 })->with([
     'admin' => ['admin', ['users', 'menu', 'categories', 'tables', 'reports', 'logs'], 'Business overview'],
     'manager' => ['manager', ['users', 'menu', 'categories', 'tables', 'reports', 'logs'], 'Service overview'],
-    'cashier' => ['cashier', ['tables'], 'Order desk'],
+    'cashier' => ['cashier', ['tables', 'reports'], 'Order desk'],
 ]);
 
 test('dashboard metric subtitles distinguish today from a selected date', function (string $role) {
@@ -265,7 +266,7 @@ test('dashboard metrics count placement, payment, and first completion on their 
     $day = Carbon::parse('2026-11-25 16:00:00', 'UTC');
     $yesterday = Carbon::parse('2026-11-25', 'Asia/Manila');
     $placeOrder = fn (string $number, string $orderedAt, string $status, int $value = 80): Order => Order::create([
-        'user_id' => $manager->id, 'order_number' => $number, 'order_type' => 'takeout', 'ordered_at' => $orderedAt,
+        'user_id' => $manager->id, 'order_number' => $number, 'customer_count' => 1, 'order_type' => 'takeout', 'ordered_at' => $orderedAt,
         'status' => $status, 'subtotal' => $value, 'total_amount' => $value,
     ]);
 
@@ -303,7 +304,7 @@ test('dashboard metrics count placement, payment, and first completion on their 
         $this->get(route('dashboard', ['day' => $yesterday->toDateString()]))->assertOk()
             ->assertViewHas('completedOrders', 1)->assertSee('Completed on '.$yesterday->format('j M'));
 
-        foreach (['admin', 'manager', 'cashier'] as $role) {
+        foreach (['admin', 'manager'] as $role) {
             $staff = User::factory()->create(['role' => $role, 'status' => 'active']);
             $response = $this->actingAs($staff)->get(route('dashboard'))->assertOk()
                 ->assertViewHas('sales', fn ($sales) => (float) $sales === 80.0)
@@ -313,6 +314,8 @@ test('dashboard metrics count placement, payment, and first completion on their 
                 $response->assertViewHas('pending', 3)->assertSeeInOrder(['Active orders', '>3<', 'Orders in progress'], false);
             }
         }
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $this->actingAs($cashier)->get(route('dashboard'))->assertViewHasAll(['sales' => 0, 'orders' => 0, 'pending' => 0]);
     });
 });
 
@@ -347,7 +350,7 @@ test('record actions honor historical links and the current staff role', functio
     $category = Category::findOrFail($item->category_id);
 
     $this->actingAs($cashier)->post(route('restaurant.orders.store'), [
-        'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->id, 'quantity' => 1]],
+        'customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->id, 'quantity' => 1]],
     ])->assertSessionHasNoErrors();
     $this->actingAs($admin)->delete(route('restaurant.menu.delete', $item))->assertSessionHasErrors('menu');
     $this->delete(route('restaurant.categories.delete', $category))->assertSessionHasErrors('category');
@@ -483,7 +486,7 @@ test('deactivating a category blocks new orders and preserves saved item availab
     $disabled = MenuItem::create([
         'category_id' => $item->category_id, 'name' => 'Off-menu item', 'price' => 80, 'is_available' => false,
     ]);
-    $order = fn (MenuItem $item): array => ['order_type' => 'takeout', 'items' => [['menu_item_id' => $item->id, 'quantity' => 1]]];
+    $order = fn (MenuItem $item): array => ['customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->id, 'quantity' => 1]]];
     $create = route('restaurant.orders.store');
     $toggle = route('restaurant.categories.toggle', $item->category);
     $this->actingAs($cashier)->post($create, $order($item))->assertSessionHasNoErrors();
@@ -511,7 +514,7 @@ test('manager reports and activity use operational records and omit restricted d
     $variant = MenuItemVariant::factory()->create(['price' => 75]);
     ActivityLog::create(['user_id' => $admin->id, 'action' => 'staff.updated', 'description' => 'Changed restricted staff record']);
     $this->actingAs($manager)->post(route('restaurant.orders.store'), [
-        'order_type' => 'takeout', 'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => 1]],
+        'customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => 1]],
     ])->assertSessionHasNoErrors();
     $order = Order::sole();
     $this->post(route('restaurant.orders.pay', $order), ['payment_method' => 'cash', 'amount_received' => 100])->assertSessionHasNoErrors();
@@ -626,7 +629,7 @@ test('admin dashboard uses payment dates for sales and ranking and order dates f
 
     foreach ([$day->copy()->subDays(7), $day->copy()->subDays(6)] as $index => $paymentDate) {
         $this->post(route('restaurant.orders.store'), [
-            'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->menu_item_id, 'variant_id' => $item->id, 'quantity' => $index + 1]],
+            'customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $item->menu_item_id, 'variant_id' => $item->id, 'quantity' => $index + 1]],
         ])->assertSessionHasNoErrors();
         $order = Order::latest('id')->firstOrFail();
         $order->update(['ordered_at' => $paymentDate->copy()->subDay()]);
@@ -655,12 +658,12 @@ test('the cashier dashboard separates paid order value, tender and change and co
 
     foreach (['cash', 'gcash', 'cash'] as $method) {
         $this->post(route('restaurant.orders.store'), [
-            'order_type' => 'takeout', 'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => 1]],
+            'customer_count' => 1, 'order_type' => 'takeout', 'items' => [['menu_item_id' => $variant->menu_item_id, 'variant_id' => $variant->id, 'quantity' => 1]],
         ])->assertSessionHasNoErrors();
         $order = Order::latest('id')->firstOrFail();
         $this->post(route('restaurant.orders.pay', $order), [
             'payment_method' => $method, 'amount_received' => $method === 'cash' ? 100 : 75,
-            'reference_number' => $method === 'gcash' ? 'GCASH-QA-001' : null,
+            'qr_receipt_confirmed' => $method === 'gcash' ? '1' : null,
         ])->assertSessionHasNoErrors();
     }
 

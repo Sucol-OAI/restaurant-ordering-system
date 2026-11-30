@@ -1,9 +1,15 @@
 @php
     $sum = $parts->sum();
-    $colors = ['cash' => '--accent', 'gcash' => '--info', 'pending' => '--warning', 'preparing' => '--info', 'ready' => '--success', 'completed' => '--accent', 'cancelled' => '--error'];
+    $paymentLabels = \App\Domain\Payments\PaymentOption::labels();
+    $colors = ['cash' => '--accent', 'gcash' => '--chart-3', 'debit_card' => '--chart-2', 'credit_card' => '--chart-4', 'maya' => '--chart-5', 'grabpay' => '--chart-6', 'shopeepay' => '--chart-7', 'pending' => '--warning', 'preparing' => '--info', 'ready' => '--success', 'completed' => '--accent', 'cancelled' => '--error'];
     $bar = ($layout ?? null) === 'bar';
     if ($bar) {
         $colors['preparing'] = '--warning';
+    }
+    // Payment methods without a dedicated shade reuse the existing chart palette.
+    $extraColors = ['--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6', '--chart-7'];
+    foreach (array_keys($parts->all()) as $index => $method) {
+        $colors[$method] ??= $extraColors[$index % count($extraColors)];
     }
     $offset = 0;
     $segments = [];
@@ -32,7 +38,7 @@
     <ul class="analytics-share-labels">
         @foreach($parts as $label => $count)
             @php($share = $sum ? 100 * $count / $sum : 0)
-            <li style="--chart-color: var({{ $colors[$label] }})"><i aria-hidden="true"></i><span>{{ $label === 'gcash' ? 'GCash' : ucfirst($label) }}</span><strong>{{ $bar ? number_format($count) : $count }}</strong><small>{{ $bar && $share > 0 && $share < .1 ? '<0.1' : round($share, $bar || isset($unit) ? 1 : 0) }}%</small></li>
+            <li style="--chart-color: var({{ $colors[$label] }})"><i aria-hidden="true"></i><span>{{ $paymentLabels[$label] ?? ucfirst($label) }}</span><strong>{{ $bar ? number_format($count) : $count }}</strong><small>{{ $bar && $share > 0 && $share < .1 ? '<0.1' : round($share, $bar || isset($unit) ? 1 : 0) }}%</small></li>
         @endforeach
     </ul>
 </div>

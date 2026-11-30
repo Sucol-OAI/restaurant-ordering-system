@@ -44,6 +44,7 @@ class OrderNotificationService
         $timestamp = now();
 
         User::query()->where('status', 'active')->whereIn('role', $roles)->whereKeyNot($actor->id)
+            ->where(fn ($query) => $query->where('role', '!=', 'cashier')->orWhereKey($order->user_id))
             ->when($owner !== null, fn ($query) => $query->whereKey($owner))
             ->select(['id', 'role'])->chunkById(100, function ($recipients) use ($notification, $key, $timestamp): void {
                 $rows = $recipients->map(fn (User $recipient): array => [
@@ -70,17 +71,20 @@ class OrderNotificationService
             if (! $user->isKitchenStaff()) {
                 $query->orWhereNull('audience_role');
             }
-        })->orderByDesc('created_at')->orderByDesc('id');
+        })->when($user->role === 'cashier', fn ($query) => $query->where(function ($visible) use ($user): void {
+            $visible->whereIn('data->order_id', Order::visibleTo($user)->select('id'))
+                ->orWhere(fn ($other) => $other->where('type', '!=', OrderActivityNotification::class)->whereNull('data->order_id'));
+        }))->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    public function referencedOrders(Collection $notifications): Collection
+    public function referencedOrders(User $user, Collection $notifications): Collection
     {
         $orderIds = $notifications->map(fn (DatabaseNotification $notification) => $this->orderId($notification))->filter()->unique();
         if ($orderIds->isEmpty()) {
             return collect();
         }
 
-        return Order::query()->select(['id', 'order_number', 'status'])->whereIntegerInRaw('id', $orderIds->values()->all())
+        return Order::visibleTo($user)->select(['id', 'order_number', 'status'])->whereIntegerInRaw('id', $orderIds->values()->all())
             ->withExists(['payment as has_paid' => fn ($query) => $query->where('status', 'paid')])->get()->keyBy('id');
     }
 
@@ -96,7 +100,7 @@ class OrderNotificationService
     /** @return array<string, string> */
     public function notificationDestinations(User $user, Collection $notifications, ?Collection $orders = null): array
     {
-        $orderDestinations = $this->destinations($user, $orders ?? $this->referencedOrders($notifications));
+        $orderDestinations = $this->destinations($user, $orders ?? $this->referencedOrders($user, $notifications));
         $requestIds = $notifications->filter(fn (DatabaseNotification $notification): bool => $notification->type === 'account-deletion')
             ->map(fn (DatabaseNotification $notification): int => (int) ($notification->data['request_id'] ?? 0))->filter()->unique();
         $requests = $requestIds->isEmpty() ? collect() : AccountDeletionRequest::query()->whereKey($requestIds->all())
@@ -197,7 +201,7 @@ class OrderNotificationService
                 return null;
             }
 
-            $order = Order::query()->lockForUpdate()->find($orderId);
+            $order = Order::visibleTo($user)->lockForUpdate()->find($orderId);
             if (! $order) {
                 return null;
             }

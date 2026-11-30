@@ -5,34 +5,163 @@
     const cents = value => Math.round((Number(value) || 0) * 100);
     const display = value => money.format(value / 100);
 
-    function updatePayment(fields, due) {
-        const method = fields.querySelector('select[name="payment_method"], [name="payment_method"]:checked')?.value;
-        const amount = fields.querySelector('[name="amount_received"]');
-        const reference = fields.querySelector('[name="reference_number"]');
-        fields.querySelector('[data-payment-values]').hidden = !method;
-        fields.querySelector('[data-payment-reference]').hidden = method !== 'gcash';
-        amount.disabled = !method;
-        reference.disabled = method !== 'gcash';
-        const dueLabel = fields.querySelector('[data-payment-due]');
-        const total = due ?? cents(dueLabel.dataset.due);
-        dueLabel.textContent = display(total);
-        fields.querySelector('[data-payment-cash]').hidden = method !== 'cash';
-        fields.querySelector('[data-payment-change]').textContent = amount.value && cents(amount.value) >= total ? display(cents(amount.value) - total) : '—';
-        const hint = fields.querySelector('[data-payment-hint]');
-        if (hint) {
-            hint.textContent = method === 'gcash' ? 'Enter the exact amount due and the GCash reference number.' : 'Cash received must cover the amount due.';
-            fields.querySelector('[data-payment-amount-label]').textContent = method === 'gcash' ? 'GCash amount received (₱)' : 'Cash received (₱)';
-            reference.required = method === 'gcash';
+    const savingQrPayments = new WeakSet();
+
+    function refreshQr(fields, selected, label, total) {
+        const note = fields.querySelector('[data-order-qr-note]');
+        if (note) note.hidden = !selected;
+        const panel = fields.querySelector('[data-order-qr]');
+        if (!panel) return;
+
+        panel.hidden = !selected;
+        const form = fields.closest('form');
+        const confirm = fields.closest('dialog').querySelector('[form="record-payment-form"]');
+        const checkbox = form.elements.namedItem('qr_receipt_confirmed');
+        confirm.textContent = selected ? 'Record verified payment' : 'Confirm Payment';
+        checkbox.disabled = !selected;
+        checkbox.required = selected;
+        if (!selected) {
+            checkbox.checked = false;
+            return;
+        }
+
+        const payload = JSON.stringify({ order_id: panel.dataset.orderId, currency: 'PHP', amount: total, payment_method: label });
+        if (panel.dataset.payload === payload) return;
+        if (panel.dataset.payload) checkbox.checked = false;
+        panel.querySelector('[data-order-qr-method]').textContent = label;
+        const status = panel.querySelector('[data-order-qr-status]');
+        const figure = panel.querySelector('[data-order-qr-figure]');
+        try {
+            window.renderRestaurantOrderQr(panel.querySelector('[data-order-qr-code]'), payload);
+            panel.dataset.payload = payload;
+            figure.hidden = false;
+            status.hidden = true;
+        } catch {
+            figure.hidden = true;
+            status.textContent = 'The order QR could not be displayed. Use the amount shown above.';
+            status.hidden = false;
         }
     }
 
-    document.querySelectorAll('[data-payment-fields]').forEach(fields => {
-        const refresh = () => {
-            const due = fields.closest('[data-order-form]')?.dataset.orderDue;
-            updatePayment(fields, due === undefined ? undefined : Number(due));
-        };
-        fields.addEventListener('input', refresh);
-        refresh();
+    async function saveQrPayment(form) {
+        if (savingQrPayments.has(form)) return;
+
+        const status = form.querySelector('[data-order-qr-status]');
+        const submit = form.closest('dialog').querySelector('[form="record-payment-form"]');
+        const paymentMethod = form.elements.namedItem('payment_method');
+        const fields = new FormData(form);
+        // Open during the click so the confirmation response can navigate a browser-approved tab.
+        const receiptTab = window.open('about:blank', '_blank');
+        if (receiptTab) {
+            receiptTab.opener = null;
+            receiptTab.document.title = 'Preparing receipt';
+            receiptTab.document.body.textContent = 'Recording payment…';
+        }
+
+        savingQrPayments.add(form);
+        submit.disabled = true;
+        paymentMethod.disabled = true;
+        status.hidden = true;
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: fields,
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.receipt || !result.order) {
+                throw new Error(result.message || 'Payment could not be recorded. Review the order before trying again.');
+            }
+
+            if (receiptTab && !receiptTab.closed) {
+                receiptTab.location.replace(result.receipt);
+                window.location.assign(result.order);
+            } else {
+                window.location.assign(result.receipt);
+            }
+        } catch (error) {
+            receiptTab?.close();
+            status.textContent = error.message || 'Could not confirm the saved payment. Review the order before retrying.';
+            status.hidden = false;
+            savingQrPayments.delete(form);
+            submit.disabled = false;
+            paymentMethod.disabled = false;
+        }
+    }
+
+    function updatePayment(fields, due) {
+        const option = fields.querySelector('[name="payment_method"]').selectedOptions[0];
+        const method = option?.value;
+        const kind = option?.dataset.kind;
+        const cash = kind === 'cash';
+        const card = kind === 'card';
+        const qr = kind === 'qr';
+        const needsReference = card;
+        const confirming = !fields.hasAttribute('data-payment-preparation');
+        const amount = fields.querySelector('[name="amount_received"]');
+        const reference = fields.querySelector('[name="reference_number"]');
+        const cardNetwork = fields.querySelector('[name="card_network"]');
+        const cardLastFour = fields.querySelector('[name="card_last_four"]');
+        fields.querySelector('[data-payment-values]').hidden = !method || qr;
+        fields.querySelector('[data-payment-reference]').hidden = !needsReference;
+        fields.querySelector('[data-payment-card]').hidden = !card;
+        amount.disabled = !method || qr;
+        reference.disabled = !needsReference;
+        reference.required = confirming && needsReference;
+        cardNetwork.disabled = !card;
+        cardNetwork.required = confirming && card;
+        if (card && cardNetwork.dataset.cardMethod !== method) {
+            const previous = cardNetwork.value;
+            const banks = JSON.parse(cardNetwork.dataset.cardBanks)[method];
+            cardNetwork.replaceChildren(new Option('Select issuing bank', ''), ...banks.map(bank => new Option(bank, bank)));
+            if (banks.includes(previous)) cardNetwork.value = previous;
+            cardNetwork.dataset.cardMethod = method;
+        }
+        cardLastFour.disabled = !card;
+        const dueLabel = fields.querySelector('[data-payment-due]');
+        const total = due ?? cents(dueLabel.dataset.due);
+        dueLabel.textContent = display(total);
+        fields.querySelector('[data-payment-cash]').hidden = !cash;
+        fields.querySelector('[data-payment-change]').textContent = amount.value && cents(amount.value) >= total ? display(cents(amount.value) - total) : '—';
+        fields.querySelector('[data-payment-amount-label]').textContent = cash ? 'Cash received (₱)' : 'Amount received (₱)';
+        const hint = fields.querySelector('[data-payment-hint]');
+        const instructions = cash
+            ? 'Cash received must cover the amount due.'
+            : 'Verify the payment externally, then enter the exact amount due and the approval reference.';
+        if (hint && hint.textContent !== instructions) hint.textContent = instructions;
+        const matches = cash ? cents(amount.value) >= total : cents(amount.value) === total;
+        amount.setCustomValidity(confirming && amount.value && !matches
+            ? (cash ? 'Cash received must cover the amount due.' : 'Enter the exact amount due.')
+            : '');
+        refreshQr(fields, qr, option?.textContent.trim(), dueLabel.dataset.due);
+    }
+
+    function refreshPayment(fields) {
+        const due = fields.closest('[data-order-form]')?.dataset.orderDue;
+        updatePayment(fields, due === undefined ? undefined : Number(due));
+    }
+
+    document.querySelectorAll('[data-payment-fields]').forEach(refreshPayment);
+    document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-payment-fields]').forEach(refreshPayment));
+    document.addEventListener('restaurant:sync-view', () => document.querySelectorAll('[data-payment-fields]').forEach(refreshPayment));
+    document.addEventListener('input', event => {
+        const fields = event.target.closest('[data-payment-fields]');
+        if (fields) refreshPayment(fields);
+    });
+    document.addEventListener('submit', event => {
+        const fields = event.target.querySelector('[data-payment-fields]');
+        if (!fields || fields.hasAttribute('data-payment-preparation')) return;
+        refreshPayment(fields);
+        const form = event.target;
+        if (!form.reportValidity()) {
+            event.preventDefault();
+            return;
+        }
+        if (form.elements.namedItem('payment_method').selectedOptions[0]?.dataset.kind === 'qr') {
+            event.preventDefault();
+            saveQrPayment(form);
+        }
     });
 
     const draftStorage = 'restaurant.orderDraft';
@@ -61,7 +190,7 @@
     const catalogSearch = workspace.querySelector('[data-catalog-search]');
     const submissionKey = form.elements.namedItem('submission_key');
     const freshSubmissionKey = submissionKey.value;
-    const draftFields = ['customer_name', 'order_type', 'table_selection', 'notes', 'payment_method', 'amount_received', 'reference_number'];
+    const draftFields = ['customer_count', 'customer_name', 'order_type', 'table_selection', 'notes', 'payment_method', 'amount_received', 'reference_number', 'card_network', 'card_last_four'];
     const fieldOf = (line, key) => line.querySelector('[data-line-field="' + key + '"]');
     let nextLine = 0;
     let category = '';
@@ -144,6 +273,12 @@
         const index = nextLine++;
         const productSize = product.querySelector('[data-product-size]');
         line.querySelector('[data-line-name]').textContent = product.dataset.productName;
+        const photo = product.querySelector('.ov-product-photo img');
+        if (photo) {
+            const thumbnail = line.querySelector('[data-line-photo]');
+            thumbnail.src = photo.src;
+            thumbnail.hidden = false;
+        }
         line.querySelector('[data-line-remove]').setAttribute('aria-label', 'Remove ' + product.dataset.productName);
         line.querySelectorAll('[data-line-field]').forEach(field => {
             field.name = 'items[' + index + '][' + field.dataset.lineField + ']';
@@ -207,10 +342,12 @@
     for (const name of draftFields) {
         const value = draft.details?.[name];
         if (typeof value === 'string') form.elements.namedItem(name).value = value;
+        if (name === 'payment_method') refreshPayment(form.querySelector('[data-payment-fields]'));
     }
     const tableSelection = form.elements.namedItem('table_selection');
     if (!tableSelection.selectedOptions.length || tableSelection.selectedOptions[0].disabled) tableSelection.value = '';
     if (draft.paymentOpen) form.querySelector('.ov-payment-intent').open = true;
+    if (form.elements.namedItem('notes').value) form.querySelector('.ov-cart-note').open = true;
     if (typeof draft.search === 'string') catalogSearch.value = draft.search;
     const categoryButtons = [...workspace.querySelectorAll('[data-catalog-category]')];
     if (categoryButtons.some(button => button.dataset.catalogCategory === draft.category)) category = draft.category;
