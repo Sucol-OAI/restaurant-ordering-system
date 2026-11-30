@@ -10,6 +10,7 @@ use App\Models\OrderActionRequest;
 use App\Models\QrPhCheckout;
 use App\Models\RestaurantTable;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -44,6 +45,7 @@ class OrderService
 
             $hash = $key === null ? null : $this->submissionHash($data);
             if ($key !== null) {
+                /** @var Order|null $existing */
                 $existing = $cashier->orders()->where('submission_key', $key)->first();
                 if ($existing) {
                     if ($existing->submission_hash !== $hash) {
@@ -236,6 +238,8 @@ class OrderService
     {
         $descriptions = collect(array_keys(self::TRANSITIONS))
             ->mapWithKeys(fn (string $status): array => [$order->order_number.' changed to '.$status => $status]);
+
+        /** @var EloquentCollection<int, ActivityLog> $events */
         $events = ActivityLog::with('user:id,name')->where('action', 'order.status_changed')->whereIn('description', $descriptions->keys())
             ->where(fn ($query) => $query->where('order_id', $order->id)->orWhereNull('order_id'))
             ->oldest()->orderBy('id')->get(['user_id', 'actor_name', 'description', 'created_at']);

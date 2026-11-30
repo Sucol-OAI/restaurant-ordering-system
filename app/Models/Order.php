@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * @property string|null $submission_hash
+ */
 class Order extends Model
 {
     public const ACTIVE_STATUSES = ['pending', 'preparing', 'ready'];
