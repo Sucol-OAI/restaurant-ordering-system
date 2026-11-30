@@ -37,9 +37,9 @@ test('active staff can use operational controls while administrative endpoints k
     $this->patch($activation, tableStatusRequest($table, 'inactive'))->assertForbidden();
     $this->delete($delete)->assertForbidden();
     $this->patch($status, tableStatusRequest($table, 'inactive'))->assertSessionHasErrors('status');
-    $this->get(route('restaurant.reports'))->assertOk();
-    $this->get(route('restaurant.reports.print'))->assertOk();
-    $this->get(route('restaurant.logs'))->assertForbidden();
+    foreach (['restaurant.reports', 'restaurant.reports.print', 'restaurant.logs'] as $route) {
+        $this->get(route($route))->assertForbidden();
+    }
     $this->from($directory)->patch($status, $seat)->assertSessionHasNoErrors();
     expect($table->refresh()->status)->toBe('occupied');
 
@@ -91,7 +91,7 @@ test('a seated party can order after the prior order closes and only a clear tab
     $selectionBeforeSeating = $table->orderSelection();
     $status = route('restaurant.tables.status', $table);
     $store = route('restaurant.orders.store');
-    $payload = ['customer_count' => 1, 'order_type' => 'dine_in', 'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]]];
+    $payload = ['order_type' => 'dine_in', 'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]]];
     $this->actingAs($cashier)->patch($status, tableStatusRequest($table, 'occupied'))->assertSessionHasNoErrors();
     $this->post($store, [...$payload, 'table_selection' => $selectionBeforeSeating])->assertSessionHasErrors('table_selection');
     $selection = RestaurantTable::withOccupancy()->findOrFail($table->id)->orderSelection();
@@ -101,14 +101,14 @@ test('a seated party can order after the prior order closes and only a clear tab
     $this->get(route('restaurant.tables'))->assertSee('Active order in progress');
     $this->patch($status, tableStatusRequest($table, 'available'))->assertSessionHasErrors('table');
     $order = Order::sole();
-    $this->actingAs($admin)->patch(route('restaurant.orders.update', $order), [
-        'status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid',
+    $this->patch(route('restaurant.orders.update', $order), [
+        'status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid',
     ])->assertSessionHasNoErrors();
-    $this->actingAs($cashier)->post($store, [...$payload, 'table_selection' => $selection])->assertSessionHasNoErrors();
+    $this->post($store, [...$payload, 'table_selection' => $selection])->assertSessionHasNoErrors();
     $followUp = $table->activeOrders()->sole();
     expect($followUp->table_label)->toBe('Corner 8')->and($followUp->order_number)->toMatch('/^ORD-\d{8}-[A-Z0-9]{5}$/');
-    $this->actingAs($admin)->patch(route('restaurant.orders.update', $followUp), [
-        'status' => 'cancelled', 'void_reason' => 'Order cancelled', 'current_password' => 'password', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid',
+    $this->patch(route('restaurant.orders.update', $followUp), [
+        'status' => 'cancelled', 'expected_status' => 'pending', 'expected_payment_status' => 'unpaid',
     ])->assertSessionHasNoErrors();
     $this->patch($status, tableStatusRequest($table, 'available'))->assertSessionHasNoErrors();
     $this->actingAs($admin)->delete(route('restaurant.tables.delete', $table))->assertSessionHasErrors('table');
@@ -130,7 +130,7 @@ test('dine-in creation by any staff role updates the table, dashboard, details a
     expect($table->refresh()->status)->toBe('available');
 
     $this->post(route('restaurant.orders.store'), [
-        'customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
+        'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
         'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]],
     ])->assertSessionHasNoErrors();
     expect($table->refresh()->status)->toBe('occupied');
@@ -183,7 +183,7 @@ test('a failed dine-in transaction rolls back the order, table status, and table
     $this->withoutExceptionHandling();
 
     expect(fn () => $this->actingAs($cashier)->post(route('restaurant.orders.store'), [
-        'customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
+        'order_type' => 'dine_in', 'table_selection' => $table->orderSelection(),
         'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]],
     ]))->toThrow(RuntimeException::class, 'Order trail failed');
 
@@ -198,7 +198,7 @@ test('directory filters and counts use persisted states and reconciliation is ex
     $inactiveTable = RestaurantTable::factory()->inactive()->create(['label' => 'Closed Bar']);
     $variant = MenuItemVariant::factory()->create();
     $this->actingAs($admin)->post(route('restaurant.orders.store'), [
-        'customer_count' => 1, 'order_type' => 'dine_in', 'table_selection' => $activeTable->orderSelection(),
+        'order_type' => 'dine_in', 'table_selection' => $activeTable->orderSelection(),
         'items' => [['menu_item_id' => $variant->menu_item_id, 'quantity' => 1]],
     ])->assertSessionHasNoErrors();
     $activeTable->refresh()->update(['status' => 'available']);

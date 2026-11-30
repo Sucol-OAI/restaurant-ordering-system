@@ -3,7 +3,6 @@
 use Illuminate\Support\Str;
 
 return [
-    'pos_idle_seconds' => (int) env('POS_IDLE_SECONDS', 600),
 
     /*
     |--------------------------------------------------------------------------
@@ -35,7 +34,7 @@ return [
 
     'lifetime' => (int) env('SESSION_LIFETIME', 120),
 
-    'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', true),
+    'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
     /*
     |--------------------------------------------------------------------------

@@ -162,7 +162,7 @@ test('activity filters preserve local dates, seconds and distinct identifiable s
         ->assertSee(['Local midnight event', 'Unknown staff', '1 Dec 2026', '00:00:00', '2026-11-30T16:00:00+00:00'])
         ->assertSee('<th scope="col">Role</th>', false)
         ->assertSee('data-label="Role" aria-describedby="activity-role-note"', false)
-        ->assertSeeText(['Cashier', 'Role shows the role recorded when the action was taken, when available.'])
+        ->assertSeeText(['Kitchen Staff', 'Role shows the staff member’s current account role.'])
         ->assertDontSee('data-label="Current role"', false)
         ->assertDontSee('Restricted event')->assertDontSee('Previous day boundary');
     $this->actingAs($admin)->get(route('restaurant.logs', ['date' => '2026-12-01']))

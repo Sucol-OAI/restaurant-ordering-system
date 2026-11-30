@@ -5,16 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     @auth
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        @include('layouts.terminal-session')
         @php
             $workspaceSyncSettings = config('workspace-sync') + ['sign_in' => route('login')];
         @endphp
         <script type="application/json" id="workspace-sync-config">@json($workspaceSyncSettings)</script>
     @endauth
     <title>@yield('title') · {{ config('app.name') }}</title>
-    <link rel="stylesheet" href="{{ asset('restaurant-ui/typography.css') }}">
     <link rel="stylesheet" href="{{ asset('restaurant-ui/approved.css') }}">
-    <link rel="stylesheet" href="{{ asset('restaurant-ui/order-workspaces.css') }}">
     @stack('restaurant-styles')
     <script src="{{ asset('restaurant-ui/workspace.js') }}"></script>
     <script src="{{ asset('restaurant-ui/controls.js') }}" defer></script>
@@ -27,7 +24,6 @@
     @endauth
     <script src="{{ asset('restaurant-ui/preferences.js') }}" defer></script>
     @if(request()->routeIs('restaurant.orders'))
-        <script src="{{ asset('restaurant-ui/order-qr-code.js') }}" defer></script>
         <script src="{{ asset('restaurant-ui/order.js') }}" defer></script>
     @endif
     @stack('restaurant-scripts')

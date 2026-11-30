@@ -6,12 +6,12 @@
 
 @section('contents')
 @php
-    $tabs = ['sales' => 'Sales overview', 'menu' => 'Menu performance', 'payments' => 'Payments', 'history' => 'Order history'];
+    $tabs = ['sales' => 'Sales overview', 'menu' => 'Menu performance', 'payments' => 'Payments'];
     $section = $reportOptions['section'];
     $rankChoices = ['popular' => 'Most sold', 'least' => 'Least sold', 'revenue' => 'Highest revenue'];
     $rankByRevenue = $reportOptions['rank'] === 'revenue';
     $presetChoices = ['custom' => 'Custom range', 'today' => 'Today', 'week' => 'This week to date', 'month' => 'This month to date', 'rolling' => 'Last 7 days'];
-    $methodChoices = \App\Domain\Payments\PaymentOption::labels();
+    $methodChoices = ['cash' => 'Cash', 'gcash' => 'GCash'];
     $statusChoices = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready' => 'Ready', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
     $appliedPreset = $reportOptions['preset'] ?? (isset($reportOptions['from']) || isset($reportOptions['to']) ? 'custom' : 'today');
     $preset = old('preset', $appliedPreset);
@@ -32,7 +32,7 @@
 @endphp
 
 <section class="admin-screen admin-screen-reports" @if($printing) data-report-print @endif>
-    <header class="mod-heading"><div><h1>{{ $canReconcile ? 'Operational Reports' : (auth()->user()->role === 'cashier' ? 'My Reports' : 'Service Reports') }}</h1><p>Compare recorded sales, menu performance, and payments.</p></div>
+    <header class="mod-heading"><div><h1>{{ $canReconcile ? 'Operational Reports' : 'Service Reports' }}</h1><p>Compare recorded sales, menu performance, and payments.</p></div>
         @if($printing)
             <button class="button button-secondary" type="button" data-print><x-restaurant-icon name="print" /> Print report</button>
         @else
@@ -73,7 +73,7 @@
                     @endforeach
                     <x-restaurant-filter name="method" label="Payment method" all="All methods" :selected="old('method', $secondaryOptions['method'] ?? '')" :options="$methodChoices" />
                     <x-restaurant-filter name="status" label="Order status" all="All statuses" :selected="old('status', $secondaryOptions['status'] ?? '')" :options="$statusChoices" />
-                    @if(auth()->user()->role !== 'cashier')<x-restaurant-filter name="staff" label="Order creator" all="All creators" :selected="old('staff', $secondaryOptions['staff'] ?? '')" :options="$staffChoices" />@endif
+                    <x-restaurant-filter name="staff" label="Order creator" all="All creators" :selected="old('staff', $secondaryOptions['staff'] ?? '')" :options="$staffChoices" />
                     <div class="workspace-filter-actions">
                         <button class="button button-primary" type="submit">Apply filters</button>
                         <a class="button button-secondary" data-report-clear-filters href="{{ route('restaurant.reports', $resetOptions) }}#report-filter-trigger">Clear filters</a>
@@ -110,19 +110,9 @@
             <x-restaurant-summary-cards label="Paid orders overview" class="report-sales-summary" :metrics="[
                 ['banknote', 'Paid order value', '₱'.number_format($orderValue, 2), 'Saved order totals'],
                 ['orders', 'Paid orders', number_format($paidCount), 'Orders with payment'],
-                ['user', 'Customers recorded', number_format($customers), $ordersWithoutCustomerCount ? number_format($ordersWithoutCustomerCount).' orders with no count' : 'From orders placed in this date range'],
                 ['reports', 'Average paid order value', $paidCount ? '₱'.number_format($orderValue / $paidCount, 2) : '—', 'Average per paid order'],
                 ['menu', 'Menu items sold', number_format($menuMetrics['quantity']), 'Total quantity sold'],
             ]" />
-            <x-restaurant-summary-cards label="Customers served" :metrics="[
-                ['staff', 'Customers served', number_format($customersServed), $servedWithoutCount ? number_format($servedWithoutCount).' completed orders with no count' : 'Completed orders placed in this date range'],
-            ]" />
-            @if($refundCount)
-                <x-restaurant-summary-cards label="Refunds and net sales" :metrics="[
-                    ['banknote', 'Refunds recorded', '₱'.number_format($refundValue, 2), number_format($refundCount).' refunds in this date range'],
-                    ['reports', 'Net sales', '₱'.number_format($netSales, 2), 'Paid order value less refunds recorded in this range'],
-                ]" />
-            @endif
             @if($paidCount)
                 <div class="report-sales-grid">
                     @include('restaurant.partials.report-trend')
@@ -138,7 +128,6 @@
         </section>
         @include('restaurant.partials.report-menu')
         @include('restaurant.partials.report-payments')
-        @include('restaurant.partials.report-order-history')
     </div>
     @unless($printing)
         <p class="report-print-notice">Open <a href="{{ route('restaurant.reports.print', $printOptions) }}">Print report</a> to print the complete report.</p>

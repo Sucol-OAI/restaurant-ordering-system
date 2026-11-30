@@ -6,8 +6,6 @@ use App\Domain\Orders\OrderCalculator;
 use App\Models\ActivityLog;
 use App\Models\MenuItem;
 use App\Models\Order;
-use App\Models\OrderActionRequest;
-use App\Models\QrPhCheckout;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -108,7 +106,6 @@ class OrderService
             $order = Order::create([
                 'user_id' => $cashier->id,
                 'order_number' => 'ORD-'.RestaurantBusinessDay::local($orderedAt)->format('Ymd').'-'.Str::upper(Str::random(5)),
-                'customer_count' => $data['customer_count'] ?? null,
                 'customer_name' => $data['customer_name'] ?? null,
                 'order_type' => $data['order_type'],
                 'restaurant_table_id' => $table?->id,
@@ -126,7 +123,7 @@ class OrderService
                 $order->items()->create([...$line, ...$details[$index]]);
             }
             $this->logs->recordOrder($cashier, $order, 'order.created', 'Created '.$order->order_number, null);
-            $this->revisions->advanceOrders($order);
+            $this->revisions->advance('orders');
             if ($table) {
                 if ($table->status === RestaurantTable::OCCUPIED) {
                     $this->revisions->advance('tables');
@@ -155,27 +152,18 @@ class OrderService
                 empty($line['variant_id']) ? null : (int) $line['variant_id'],
                 $line['instructions'] ?? null,
             ], $data['items']),
-            ...array_filter([
-                'customer_count' => isset($data['customer_count']) ? (string) (int) $data['customer_count'] : null,
-                'card_network' => $data['card_network'] ?? null,
-                'card_last_four' => $data['card_last_four'] ?? null,
-            ], fn (?string $value): bool => $value !== null),
         ], JSON_THROW_ON_ERROR));
     }
 
-    public function updateStatus(Order $order, string $status, User $user, string $expectedStatus, ?string $expectedPayment = null, ?OrderActionRequest $approval = null, ?string $reason = null): Order
+    public function updateStatus(Order $order, string $status, User $user, string $expectedStatus, ?string $expectedPayment = null): Order
     {
-        return DB::transaction(function () use ($order, $status, $user, $expectedStatus, $expectedPayment, $approval, $reason): Order {
+        return DB::transaction(function () use ($order, $status, $user, $expectedStatus, $expectedPayment): Order {
             $user = User::query()->sharedLock()->findOrFail($user->id);
             abort_unless($this->canSetStatus($user, $status), 403);
 
-            $current = Order::lockForWorkflow($order->id, $user);
+            $current = Order::lockForWorkflow($order->id);
             if ($current->status !== $expectedStatus || ($status === 'cancelled' && $current->paymentState() !== $expectedPayment)) {
                 throw new InvalidArgumentException('The order changed. Review its current status and payment before retrying.');
-            }
-
-            if ($status === 'cancelled' && ! $current->payment && QrPhCheckout::hasOpenIntent($current)) {
-                throw new InvalidArgumentException('An older QR checkout is still open. Ask an administrator to reconcile it before cancelling this order.');
             }
 
             if (! in_array($status, $this->nextStatuses($current, $user), true)) {
@@ -187,15 +175,8 @@ class OrderService
             }
             $current->update(['status' => $status]);
             $this->logs->recordOrder($user, $current, 'order.status_changed', $current->order_number.' changed to '.$status, $expectedStatus);
-            if ($status === 'cancelled') {
-                $this->logs->recordOrder($user, $current, 'order.voided', 'Voided '.$current->order_number, $expectedStatus, $user, [
-                    'reason' => $approval?->details['reason'] ?? $reason,
-                    'request_id' => $approval?->id,
-                    'payment_status' => $current->paymentState(),
-                ], $approval?->requested_by, $approval?->requester_name);
-            }
             $this->notifications->statusChanged($current, $user, $expectedStatus);
-            $this->revisions->advanceOrders($current);
+            $this->revisions->advance('orders');
             if ($current->restaurant_table_id !== null) {
                 $this->revisions->advance('tables');
             }
@@ -219,8 +200,7 @@ class OrderService
     {
         $roles = match ($status) {
             'preparing', 'ready' => User::PREPARATION_ROLES,
-            'completed' => User::OFFICE_ROLES,
-            'cancelled' => ['admin', 'manager'],
+            'completed', 'cancelled' => User::OFFICE_ROLES,
             default => [],
         };
 
@@ -232,14 +212,13 @@ class OrderService
         $descriptions = collect(array_keys(self::TRANSITIONS))
             ->mapWithKeys(fn (string $status): array => [$order->order_number.' changed to '.$status => $status]);
         $events = ActivityLog::with('user:id,name')->where('action', 'order.status_changed')->whereIn('description', $descriptions->keys())
-            ->where(fn ($query) => $query->where('order_id', $order->id)->orWhereNull('order_id'))
-            ->oldest()->orderBy('id')->get(['user_id', 'actor_name', 'description', 'created_at']);
+            ->oldest()->orderBy('id')->get(['user_id', 'description', 'created_at']);
 
         return collect([['status' => 'pending', 'at' => $order->ordered_at, 'actor' => $order->cashier->name, 'detail' => 'Order created']])->concat(
             $events->map(fn (ActivityLog $event): array => [
                 'status' => $descriptions[$event->description],
                 'at' => $event->created_at,
-                'actor' => $event->actor_name ?? $event->user?->name,
+                'actor' => $event->user?->name,
                 'detail' => 'Marked '.$descriptions[$event->description],
             ]),
         );

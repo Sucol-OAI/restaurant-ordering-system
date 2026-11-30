@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Domain\Payments\PaymentOption;
 use App\Models\ActivityLog;
 use App\Models\MenuItem;
 use App\Models\Order;
@@ -26,9 +25,9 @@ class RestaurantReadService
     }
 
     /** @param array{search?: ?string, status?: ?string} $filters */
-    public function matchingOrders(User $actor, array $filters, bool $searchItems = false): Builder
+    public function matchingOrders(array $filters, bool $searchItems = false): Builder
     {
-        $orders = Order::visibleTo($actor);
+        $orders = Order::query();
         $search = $filters['search'] ?? '';
         if ($search !== '') {
             $pattern = '%'.$search.'%';
@@ -46,45 +45,16 @@ class RestaurantReadService
     }
 
     /** @param array{method?: string, status?: string, staff?: int|string, section: string, group: string, chart: string, rank: string, payment_sort: string} $options */
-    public function report(string $from, string $to, array $options, ?int $paymentPage, ?int $historyPage, User $actor): array
+    public function report(string $from, string $to, array $options, bool $canReconcile, ?int $paymentPage): array
     {
-        abort_unless($actor->isActiveStaff() && in_array($actor->role, User::OFFICE_ROLES, true), 403);
-        $canReconcile = $actor->isAdmin();
         $firstDate = RestaurantBusinessDay::date($from);
         $lastDate = RestaurantBusinessDay::date($to);
-        $paymentQuery = Payment::query()->join('orders', 'orders.id', '=', 'payments.order_id')
-            ->when($actor->role === 'cashier', fn (Builder $query) => $query->where('orders.user_id', $actor->id))
+        $paid = RestaurantBusinessDay::constrain(Payment::query(), 'payments.paid_at', $firstDate, $lastDate)
+            ->join('orders', 'orders.id', '=', 'payments.order_id')
+            ->where('payments.status', 'paid')
             ->when($options['method'] ?? null, fn (Builder $query, string $method) => $query->where('payments.payment_method', $method))
             ->when($options['status'] ?? null, fn (Builder $query, string $status) => $query->where('orders.status', $status))
             ->when($options['staff'] ?? null, fn (Builder $query, int|string $staff) => $query->where('orders.user_id', $staff));
-
-        $paid = $this->recordedSales(RestaurantBusinessDay::constrain(clone $paymentQuery, 'payments.paid_at', $firstDate, $lastDate));
-        $refunds = RestaurantBusinessDay::constrain(clone $paymentQuery, 'payments.refunded_at', $firstDate, $lastDate)
-            ->where('payments.status', 'refunded')->toBase()
-            ->selectRaw('COUNT(*) AS refund_count, COALESCE(SUM(ROUND(orders.total_amount * 100)), 0) AS refund_cents')->first();
-        $refundCount = (int) $refunds->refund_count;
-        $refundValue = (int) $refunds->refund_cents / 100;
-
-        $history = RestaurantBusinessDay::constrain(Order::visibleTo($actor), 'ordered_at', $firstDate, $lastDate)
-            ->when($options['staff'] ?? null, fn (Builder $query, int|string $staff) => $query->where('orders.user_id', $staff))
-            ->when($options['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
-            ->when($options['method'] ?? null, fn (Builder $query, string $method) => $query->whereRelation('payment', 'payment_method', $method));
-        $customerOrders = (clone $history)->where('status', '!=', 'cancelled');
-        $customers = (int) (clone $customerOrders)->sum('customer_count');
-        $ordersWithoutCustomerCount = (clone $customerOrders)->whereNull('customer_count')->count();
-
-        $servedOrders = (clone $customerOrders)->where('status', 'completed');
-        $customersServed = (int) (clone $servedOrders)->sum('customer_count');
-        $servedWithoutCount = $servedOrders->whereNull('customer_count')->count();
-        $history->with(['payment:id,order_id,payment_method,status', 'cashier:id,name'])->latest('ordered_at')->orderByDesc('id');
-        $historyColumns = ['id', 'order_number', 'user_id', 'ordered_at', 'order_type', 'customer_count', 'status', 'total_amount'];
-        $historySize = 12;
-        $historyCount = (clone $history)->count();
-        $orderHistory = $historyPage === null
-            ? $history->get($historyColumns)
-            : $history->paginate($historySize, $historyColumns, 'history_page', min($historyPage, max(1, (int) ceil($historyCount / $historySize))), $historyCount)
-                ->appends(['section' => 'history'] + $options + ['from' => $from, 'to' => $to])
-                ->fragment('report-panel-history');
 
         $paymentDay = $this->businessDateSql($paid, 'payments.paid_at');
         $totals = (clone $paid)->toBase()
@@ -105,9 +75,9 @@ class RestaurantReadService
             ->mapWithKeys(fn (string $status) => [$status => (int) $totals->where('status', $status)->sum('payment_count')])
             ->filter();
         $byMethod = $totals->groupBy('payment_method');
-        $parts = collect(array_keys(PaymentOption::labels()))
-            ->filter(fn (string $method) => in_array($method, ['cash', 'gcash'], true) || $byMethod->has($method))
-            ->mapWithKeys(fn (string $method) => [$method => (int) $byMethod->get($method, collect())->sum('payment_count')]);
+        $parts = collect(['cash', 'gcash'])->mapWithKeys(
+            fn (string $method) => [$method => (int) $byMethod->get($method, collect())->sum('payment_count')],
+        );
 
         $best = OrderItem::query()->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
             ->whereIn('order_items.order_id', (clone $paid)->select('payments.order_id'))
@@ -124,15 +94,15 @@ class RestaurantReadService
             'revenueCents' => $best->sum(fn (OrderItem $item): int => (int) round($item->revenue * 100)),
         ];
 
-        $columns = ['payments.id', 'payments.order_id', 'payments.payment_method', 'payments.paid_at', 'payments.status'];
+        $columns = ['payments.id', 'payments.order_id', 'payments.payment_method', 'payments.paid_at'];
         if ($canReconcile) {
-            $columns = [...$columns, 'payments.amount_received', 'payments.change_amount', 'payments.recorded_by_name'];
+            $columns = [...$columns, 'payments.amount_received', 'payments.change_amount'];
         }
         if ($options['payment_sort'] === 'value') {
             $paid->orderByDesc('orders.total_amount');
         }
         $direction = $options['payment_sort'] === 'oldest' ? 'asc' : 'desc';
-        $paid->with(['order:id,order_number,total_amount,status,user_id', 'order.cashier:id,name'])
+        $paid->with('order:id,order_number,total_amount,status')
             ->orderBy('payments.paid_at', $direction)->orderBy('payments.id', $direction);
 
         $pageSize = 8;
@@ -142,8 +112,7 @@ class RestaurantReadService
             : $paid->paginate($pageSize, $columns, 'payment_page', $resetPaymentPage ? 1 : $paymentPage, $paidCount)
                 ->appends(['section' => 'payments'] + $options + ['from' => $from, 'to' => $to])
                 ->fragment('recorded-payments');
-        $netSales = (int) $totals->sum('order_cents') / 100 - $refundValue;
-        $report = compact('paidCount', 'orderValue', 'trend', 'trendGaps', 'statusCounts', 'parts', 'best', 'menuMetrics', 'resetPaymentPage', 'payments', 'customers', 'ordersWithoutCustomerCount', 'refundCount', 'refundValue', 'netSales', 'customersServed', 'servedWithoutCount', 'orderHistory');
+        $report = compact('paidCount', 'orderValue', 'trend', 'trendGaps', 'statusCounts', 'parts', 'best', 'menuMetrics', 'resetPaymentPage', 'payments');
 
         if ($canReconcile) {
             $report['grossTender'] = $totals->sum('tender_cents') / 100;
@@ -249,20 +218,15 @@ class RestaurantReadService
 
     public function dashboard(Carbon $day, User $user, bool $previousPeriod): array
     {
-        $todayOrders = RestaurantBusinessDay::constrain(Order::visibleTo($user), 'ordered_at', $day);
+        $todayOrders = RestaurantBusinessDay::constrain(Order::query(), 'ordered_at', $day);
         $dailyStatuses = (clone $todayOrders)->selectRaw('status, count(*) as count')->groupBy('status')->pluck('count', 'status');
-        $dailyPayments = $this->recordedSales(RestaurantBusinessDay::constrain(Payment::query(), 'paid_at', $day))
-            ->whereHas('order', fn (Builder $query) => $query->visibleTo($user))
-            ->with('order')->get();
-        $refundValue = RestaurantBusinessDay::constrain(Payment::query(), 'payments.refunded_at', $day)
-            ->where('payments.status', 'refunded')->join('orders', 'orders.id', '=', 'payments.order_id')
-            ->when($user->role === 'cashier', fn (Builder $query) => $query->where('orders.user_id', $user->id))
-            ->sum('orders.total_amount');
+        $dailyPayments = RestaurantBusinessDay::constrain(Payment::query(), 'paid_at', $day)
+            ->with('order')->where('status', 'paid')->get();
 
         $catalog = MenuItem::query();
         $canManageMenu = $user->status === 'active' && in_array($user->role, ['admin', 'manager'], true);
         $isAdmin = $user->status === 'active' && $user->role === 'admin';
-        $active = Order::visibleTo($user)->whereIn('status', Order::ACTIVE_STATUSES);
+        $active = Order::whereIn('status', Order::ACTIVE_STATUSES);
         $activeStatuses = (clone $active)->selectRaw('status, COUNT(*) as count')->groupBy('status')->pluck('count', 'status');
         $queue = collect(Order::ACTIVE_STATUSES)->flatMap(
             fn (string $status) => (clone $active)->with('cashier', 'payment')->where('status', $status)->oldest('ordered_at')->limit(3)->get(),
@@ -270,15 +234,11 @@ class RestaurantReadService
         $dashboard = [
             'day' => $day,
             'sales' => $dailyPayments->sum('order.total_amount'),
-            'refundValue' => $refundValue,
-            'netSales' => $dailyPayments->sum('order.total_amount') - $refundValue,
             'orders' => $dailyStatuses->sum(),
             'dailyStatuses' => $dailyStatuses,
             'pending' => $activeStatuses->sum(),
             'activeStatuses' => $activeStatuses,
-            'customers' => (int) (clone $todayOrders)->where('status', '!=', 'cancelled')->sum('customer_count'),
-            'ordersWithoutCustomerCount' => (clone $todayOrders)->where('status', '!=', 'cancelled')->whereNull('customer_count')->count(),
-            'recent' => Order::visibleTo($user)->with('payment', 'cashier')->latest('ordered_at')->orderByDesc('id')->take(8)->get(),
+            'recent' => Order::with('payment', 'cashier')->latest('ordered_at')->orderByDesc('id')->take(8)->get(),
             'queue' => $queue,
             'payments' => $dailyPayments,
             'menuCount' => $canManageMenu ? (clone $catalog)->count() : 0,
@@ -323,7 +283,8 @@ class RestaurantReadService
     {
         $end = $day->copy()->subDays($previousPeriod ? 7 : 0);
         $start = $end->copy()->subDays(6);
-        $periodPayments = $this->recordedSales(RestaurantBusinessDay::constrain(Payment::query(), 'payments.paid_at', $start, $end));
+        $periodPayments = RestaurantBusinessDay::constrain(Payment::query(), 'payments.paid_at', $start, $end)
+            ->where('payments.status', 'paid');
         $paymentDay = $this->businessDateSql($periodPayments, 'payments.paid_at');
         $trend = (clone $periodPayments)->join('orders', 'orders.id', '=', 'payments.order_id')
             ->selectRaw("{$paymentDay} as business_date, SUM(orders.total_amount) as sales")
@@ -365,12 +326,6 @@ class RestaurantReadService
         ];
     }
 
-    private function recordedSales(Builder $payments): Builder
-    {
-        return $payments->where(fn (Builder $query) => $query->where('payments.status', 'paid')
-            ->orWhere(fn (Builder $refunded) => $refunded->where('payments.status', 'refunded')->whereNotNull('payments.refunded_at')));
-    }
-
     private function businessDateSql(Builder $query, string $column): string
     {
         $timestamp = $query->getQuery()->getGrammar()->wrap($column);
@@ -384,10 +339,6 @@ class RestaurantReadService
     public function activityOrderNumbers(Collection $activities): Collection
     {
         return $activities->mapWithKeys(function (ActivityLog $event): array {
-            if ($event->order_reference) {
-                return [$event->id => $event->order_reference];
-            }
-
             if (in_array($event->action, ActivityLog::ORDER_ACTIONS, true)
                 && preg_match('/\bORD-\d{8}-[A-Z0-9]{5}\b/', $event->description, $match)) {
                 return [$event->id => $match[0]];

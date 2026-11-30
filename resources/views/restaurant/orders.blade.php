@@ -10,7 +10,7 @@
     $options = [
         'status' => ['Order status', ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready' => 'Ready', 'completed' => 'Completed', 'cancelled' => 'Cancelled']],
         'payment' => ['Payment status', ['paid' => 'Paid', 'unpaid' => 'Unpaid']],
-        'method' => ['Payment method', \App\Domain\Payments\PaymentOption::labels()],
+        'method' => ['Payment method', ['cash' => 'Cash', 'gcash' => 'GCash']],
         'type' => ['Order type', ['dine_in' => 'Dine-in', 'takeout' => 'Takeout']],
     ];
     $activeFilters = collect($options)->map(fn ($option, $key) => $option[1][$filters[$key] ?? ''] ?? null)->filter();
@@ -80,15 +80,13 @@
                             @foreach($order->items->take(2) as $line)<li><span class="ov-item-quantity">{{ $line->quantity }} ×</span><span>{{ $line->displayName() }}@if($line->variant_label)<small> · {{ $line->variant_label }}</small>@endif</span></li>@endforeach
                         </ul>@if($order->items->count() > 2)<small class="ov-more-items">+{{ $order->items->count() - 2 }} more</small>@endif</td>
                         <td class="ov-record-status" role="cell"><span class="ov-cell-label" aria-hidden="true">Order status</span><x-restaurant-status :name="$order->status" /></td>
-                        <td class="ov-record-payment" role="cell"><span class="ov-cell-label" aria-hidden="true">Payment status</span>@if($order->payment)<span class="ov-payment-type">{{ $order->payment->methodLabel() }}@if($order->payment->card_network) · {{ $order->payment->card_network }}@endif</span>@endif<x-restaurant-status :name="$order->payment?->status ?? 'unpaid'" /></td>
+                        <td class="ov-record-payment" role="cell"><span class="ov-cell-label" aria-hidden="true">Payment status</span>@if($order->payment)<span class="ov-payment-type">{{ $order->payment->payment_method === 'gcash' ? 'GCash' : 'Cash' }}</span>@endif<x-restaurant-status :name="$order->payment?->status ?? 'unpaid'" /></td>
                         <td class="ov-record-total" role="cell"><span class="ov-cell-label" aria-hidden="true">Total</span><strong>₱{{ number_format($order->total_amount, 2) }}</strong></td>
                         <td class="ov-record-actions" role="cell">
                             <x-restaurant-actions :id="'order-actions-'.$order->id" :label="$order->order_number" trigger-class="ov-action-trigger">
                                 <a class="record-menu-item" data-order-preview href="{{ route('restaurant.orders', [...$filters, 'page' => request('page'), 'order' => $order->id]) }}"><x-restaurant-icon name="orders" /> View Order</a>
                                 @if(!$order->payment && $order->status !== 'cancelled')
                                     <a class="record-menu-item" href="{{ route('restaurant.orders', [...$filters, 'order' => $order->id, 'action' => 'pay']) }}"><x-restaurant-icon name="wallet" /> Record Payment</a>
-                                @elseif($order->payment?->status === 'paid')
-                                    <a class="record-menu-item" href="{{ route('restaurant.orders.receipt', $order) }}" target="_blank" rel="noopener"><x-restaurant-icon name="print" /> Print Receipt</a>
                                 @endif
                             </x-restaurant-actions>
                         </td>

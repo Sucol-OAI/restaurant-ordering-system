@@ -208,10 +208,6 @@
                 for (const selector of ['.ov-record-overview', '.ov-record-facts', '.ov-record-lines', '.ov-record-context', '.crud-footer']) {
                     patch(current.querySelector(selector), record.querySelector(selector));
                 }
-                const actions = current.querySelector('[data-order-actions]');
-                if (!actions?.querySelector('details[open]')) {
-                    region(current.querySelector('.ov-record-dialog'), record, '[data-order-actions]');
-                }
                 const cancel = document.getElementById('cancel-order');
                 const nextCancel = page.getElementById('cancel-order');
                 reconcileDialog(cancel, nextCancel, message, { editable: true });

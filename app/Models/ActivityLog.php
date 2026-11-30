@@ -14,19 +14,13 @@ class ActivityLog extends Model
 
     public const TABLE_STATUS_SEPARATOR = ' · ';
 
-    public const ORDER_ACTIONS = ['order.created', 'order.status_changed', 'payment.completed', 'order.action_requested', 'order.action_rejected', 'order.voided', 'order.edited', 'payment.refunded', 'cash.discrepancy_recorded'];
+    public const ORDER_ACTIONS = ['order.created', 'order.status_changed', 'payment.completed'];
 
     public const SERVICE_ACTIONS = [...self::ORDER_ACTIONS, self::TABLE_STATUS_ACTION];
 
     public const ACTION_DETAILS = [
         'order.created' => ['Order created', 'Orders'],
         'order.status_changed' => ['Order status changed', 'Orders'],
-        'order.action_requested' => ['Order action requested', 'Orders'],
-        'order.action_rejected' => ['Order action rejected', 'Orders'],
-        'order.voided' => ['Order voided', 'Orders'],
-        'order.edited' => ['Order details edited', 'Orders'],
-        'payment.refunded' => ['Payment refunded', 'Payments'],
-        'cash.discrepancy_recorded' => ['Cash discrepancy recorded', 'Payments'],
         'payment.completed' => ['Payment recorded', 'Payments'],
         self::TABLE_STATUS_ACTION => ['Table status changed', 'Tables'],
         'account_deletion.submitted' => ['Account deletion requested', 'Staff Accounts'],
@@ -41,12 +35,9 @@ class ActivityLog extends Model
 
     protected $fillable = [
         'user_id', 'action', 'description', 'order_id', 'actor_id', 'actor_name',
-        'authorizer_id', 'authorizer_name', 'initiator_id', 'initiator_name', 'order_reference', 'action_details',
         'actor_role', 'previous_status', 'resulting_status',
         'account_deletion_request_id', 'target_user_id', 'account_outcome',
     ];
-
-    protected $casts = ['action_details' => 'array'];
 
     public static function actionForLabel(string $search): ?string
     {

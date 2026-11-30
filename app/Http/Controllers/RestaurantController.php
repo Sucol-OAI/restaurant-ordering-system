@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Payments\MonetaryAmount;
-use App\Domain\Payments\PaymentOption;
 use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\MenuItemRequest;
 use App\Models\AccountDeletionRequest;
@@ -50,7 +49,7 @@ class RestaurantController extends Controller
 
         if ($request->user()->role === 'cashier') {
             $filters = $request->validate($reads->orderFinderRules());
-            $dashboard['mobileOrders'] = $reads->matchingOrders($request->user(), $filters)
+            $dashboard['mobileOrders'] = $reads->matchingOrders($filters)
                 ->with('cashier', 'payment')->latest('ordered_at')->orderByDesc('id')
                 ->paginate(12, ['*'], 'orders_page')->withQueryString()->fragment('mobile-order-finder');
         }
@@ -178,13 +177,10 @@ class RestaurantController extends Controller
                 );
                 $menuItem->variants()->whereNotIn('id', $ids)->delete();
             }
-            if ($previousName !== null && $previousName !== $menuItem->name) {
-                $owners = Order::query()->whereIn('status', Order::ACTIVE_STATUSES)
-                    ->whereHas('items', fn ($items) => $items->where('menu_item_id', $menuItem->id)->whereNull('menu_item_name'))
-                    ->distinct()->orderBy('user_id')->pluck('user_id');
-                if ($owners->isNotEmpty()) {
-                    $this->revisions->advanceOrderOwners($owners);
-                }
+            if ($previousName !== null && $previousName !== $menuItem->name
+                && $menuItem->orderItems()->whereNull('menu_item_name')
+                    ->whereHas('order', fn ($query) => $query->whereIn('status', Order::ACTIVE_STATUSES))->exists()) {
+                $this->revisions->advance('orders');
             }
         });
     }
@@ -220,10 +216,8 @@ class RestaurantController extends Controller
         if ($scope === 'order-details') {
             $request->validate(['order' => ['required', 'integer', 'min:1']]);
 
-            $order = Order::visibleTo($request->user())->findOrFail($request->integer('order'));
-
-            return $revisions->fragment($request, 'orders', function () use ($request, $service, $order): string {
-                $order->refresh()->load('cashier', 'payment', 'items.menuItem');
+            return $revisions->fragment($request, 'orders', function () use ($request, $service): string {
+                $order = Order::with('cashier', 'payment', 'items.menuItem')->findOrFail($request->integer('order'));
 
                 return view('restaurant.partials.order-dialog', [
                     'order' => $order,
@@ -233,21 +227,13 @@ class RestaurantController extends Controller
             });
         }
         if ($scope === 'orders' && $request->query('view') !== 'create') {
-            if ($request->filled('order')) {
-                $request->validate(['order' => ['required', 'integer', 'min:1']]);
-                Order::visibleTo($request->user())->findOrFail($request->integer('order'), ['id']);
-            }
-
             return $revisions->fragment($request, 'orders', fn (): string => $this->ordersView($request, $service, $reads)->fragments());
         }
         if ($request->query('view') === 'create') {
             $menuItems = MenuItem::with('category', 'variants')->orderBy('name')->get();
             $tables = RestaurantTable::withOccupancy()->orderBy('label')->get();
 
-            $recentOrders = $request->user()->orders()->with('items.menuItem')
-                ->latest('ordered_at')->orderByDesc('id')->limit(3)->get();
-
-            return view('restaurant.create-order', compact('menuItems', 'tables', 'recentOrders'));
+            return view('restaurant.create-order', compact('menuItems', 'tables'));
         }
 
         return $this->ordersView($request, $service, $reads);
@@ -258,13 +244,13 @@ class RestaurantController extends Controller
         $filters = $request->validate([
             ...$reads->orderFinderRules(),
             'payment' => ['nullable', Rule::in(['paid', 'unpaid'])],
-            'method' => ['nullable', Rule::in(PaymentOption::cases())],
+            'method' => ['nullable', Rule::in(['cash', 'gcash'])],
             'type' => ['nullable', Rule::in(['dine_in', 'takeout'])],
             'date' => ['nullable', 'date_format:Y-m-d'],
             'sort' => ['nullable', Rule::in(['recent', 'oldest', 'total'])],
             'order' => ['nullable', 'integer', 'min:1'],
         ]);
-        $orders = $reads->matchingOrders($request->user(), $filters, searchItems: true)->with('payment', 'items.menuItem')
+        $orders = $reads->matchingOrders($filters, searchItems: true)->with('payment', 'items.menuItem')
             ->when(($filters['payment'] ?? '') === 'unpaid', fn ($query) => $query->doesntHave('payment'))
             ->when(($filters['payment'] ?? '') === 'paid', fn ($query) => $query->whereRelation('payment', 'status', 'paid'))
             ->when($filters['method'] ?? null, fn ($query, $value) => $query->whereRelation('payment', 'payment_method', $value))
@@ -276,9 +262,9 @@ class RestaurantController extends Controller
             default => $orders->latest('ordered_at'),
         };
         $orders = $orders->orderByDesc('id')->paginate(12)->withQueryString();
-        $counts = Order::visibleTo($request->user())->selectRaw('status, COUNT(*) AS count')->groupBy('status')->pluck('count', 'status');
+        $counts = Order::selectRaw('status, COUNT(*) AS count')->groupBy('status')->pluck('count', 'status');
         $selected = isset($filters['order'])
-            ? Order::visibleTo($request->user())->with('cashier', 'payment', 'items.menuItem')->findOrFail($filters['order'])
+            ? Order::with('cashier', 'payment', 'items.menuItem')->findOrFail($filters['order'])
             : null;
 
         $history = $selected ? $service->statusHistory($selected) : collect();
@@ -300,7 +286,7 @@ class RestaurantController extends Controller
             return back()->withInput()->withErrors(['order' => $exception->getMessage()]);
         }
 
-        $prepared = $request->safe()->only(['payment_method', 'amount_received', 'reference_number', 'card_network', 'card_last_four']);
+        $prepared = $request->safe()->only(['payment_method', 'amount_received', 'reference_number']);
 
         return redirect()->route('restaurant.orders', [
             'order' => $order->id,
@@ -322,17 +308,13 @@ class RestaurantController extends Controller
 
     public function updateOrder(Request $request, Order $order, OrderService $service): RedirectResponse
     {
-        $voiding = $request->input('status') === 'cancelled';
-        abort_if($voiding && $request->user()->role === 'cashier', 403);
         $data = $request->validate([
             'status' => ['required', Rule::in(['preparing', 'ready', 'completed', 'cancelled'])],
             'expected_status' => ['required', Rule::in(Order::ACTIVE_STATUSES)],
-            'void_reason' => ['exclude_unless:status,cancelled', 'required', 'string', 'max:500'],
-            'current_password' => ['exclude_unless:status,cancelled', 'required', 'current_password'],
             'expected_payment_status' => ['required_if:status,cancelled', Rule::in(['unpaid', 'pending', 'paid', 'failed', 'refunded'])],
         ]);
         try {
-            $service->updateStatus($order, $data['status'], $request->user(), $data['expected_status'], $data['expected_payment_status'] ?? null, reason: $data['void_reason'] ?? null);
+            $service->updateStatus($order, $data['status'], $request->user(), $data['expected_status'], $data['expected_payment_status'] ?? null);
         } catch (InvalidArgumentException $exception) {
             return back()->withErrors(['status' => $exception->getMessage()]);
         }
@@ -340,58 +322,20 @@ class RestaurantController extends Controller
         return back()->with('success', 'Order status updated.');
     }
 
-    public function pay(Request $request, Order $order, PaymentService $service): RedirectResponse|JsonResponse
+    public function pay(Request $request, Order $order, PaymentService $service): RedirectResponse
     {
-        $method = $request->input('payment_method');
-        $option = is_string($method) ? PaymentOption::tryFrom($method) : null;
-        $banks = $option?->banks() ?? [];
-        $usesLocalQr = $option?->usesLocalQr() ?? false;
         $data = $request->validate([
-            'payment_method' => ['required', Rule::in(PaymentOption::checkoutCases())],
-            'amount_received' => [Rule::excludeIf($usesLocalQr), 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.MonetaryAmount::MAX],
-            'reference_number' => [Rule::excludeIf($usesLocalQr), 'nullable', 'string', 'max:100'],
-            'qr_receipt_confirmed' => [Rule::excludeIf(! $usesLocalQr), 'accepted'],
-            'card_network' => ['nullable', Rule::in($banks)],
-            'card_last_four' => ['nullable', 'string', 'regex:/\A[0-9]{4}\z/'],
+            'payment_method' => ['required', Rule::in(['cash', 'gcash'])],
+            'amount_received' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.MonetaryAmount::MAX],
+            'reference_number' => ['nullable', 'string', 'max:100'],
         ]);
-        if ($usesLocalQr) {
-            $data['qr_receipt_confirmed'] = $request->boolean('qr_receipt_confirmed');
-        }
-
         try {
             $service->pay($order, $data, $request->user());
         } catch (InvalidArgumentException $exception) {
-            if ($usesLocalQr && $request->expectsJson()) {
-                return response()->json(['message' => $exception->getMessage()], 422);
-            }
-
             return back()->withInput()->withErrors(['payment' => $exception->getMessage()]);
         }
 
-        if ($usesLocalQr) {
-            $receipt = route('restaurant.orders.receipt', $order);
-            if ($request->expectsJson()) {
-                $request->session()->flash('success', 'Payment recorded.');
-
-                return response()->json([
-                    'receipt' => $receipt,
-                    'order' => route('restaurant.orders', ['order' => $order->id]),
-                ]);
-            }
-
-            return redirect()->to($receipt);
-        }
-
         return back()->with('success', 'Payment recorded.');
-    }
-
-    public function receipt(Order $order): Response
-    {
-        $order->load('cashier', 'payment', 'items.menuItem');
-        abort_unless($order->payment?->status === 'paid' || $order->payment?->refunded_at, 404);
-
-        return response()->view('restaurant.receipt', ['order' => $order, 'payment' => $order->payment])
-            ->header('Cache-Control', 'private, no-store');
     }
 
     public function reports(Request $request, RestaurantReadService $reads): View
@@ -408,8 +352,7 @@ class RestaurantController extends Controller
 
     private function reportData(Request $request, RestaurantReadService $reads, bool $printing = false): array
     {
-        $actor = $request->user();
-        $canReconcile = $actor->isAdmin();
+        $canReconcile = $request->user()->isAdmin();
         $creatorQuery = User::query()->where(function ($creators) use ($canReconcile): void {
             $creators->has('orders');
             if ($canReconcile) {
@@ -426,10 +369,10 @@ class RestaurantController extends Controller
             'preset' => ['nullable', Rule::in(['custom', 'today', 'week', 'month', 'rolling'])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'method' => ['nullable', Rule::in(PaymentOption::cases())],
+            'method' => ['nullable', Rule::in(['cash', 'gcash'])],
             'status' => ['nullable', Rule::in(['pending', 'preparing', 'ready', 'completed', 'cancelled'])],
             'staff' => $creatorRules,
-            'section' => ['nullable', Rule::in(['sales', 'menu', 'payments', 'history'])],
+            'section' => ['nullable', Rule::in(['sales', 'menu', 'payments'])],
             'group' => ['nullable', Rule::in(['day', 'week', 'month'])],
             'chart' => ['nullable', Rule::in(['columns', 'line'])],
             'rank' => ['nullable', Rule::in(['popular', 'least', 'revenue'])],
@@ -448,17 +391,12 @@ class RestaurantController extends Controller
             };
             [$from, $to] = [$firstDay->toDateString(), $today->toDateString()];
         }
-        if ($actor->role === 'cashier') {
-            unset($filters['staff']);
-        }
         $reportOptions = array_filter($filters, fn ($value) => $value !== null) + [
             'section' => 'sales', 'group' => 'day', 'chart' => 'columns', 'rank' => 'popular', 'payment_sort' => 'latest',
         ];
         $paymentPage = $printing ? null : (filter_var($request->query('payment_page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1);
-        $historyPage = $printing ? null : (filter_var($request->query('history_page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1);
-        $report = $reads->report($from, $to, $reportOptions, $paymentPage, $historyPage, $actor);
-        $staff = $creatorQuery->when($actor->role === 'cashier', fn ($query) => $query->whereKey($actor->id))
-            ->when($printing, fn ($query) => $query->whereKey($reportOptions['staff'] ?? 0))
+        $report = $reads->report($from, $to, $reportOptions, $canReconcile, $paymentPage);
+        $staff = $creatorQuery->when($printing, fn ($query) => $query->whereKey($reportOptions['staff'] ?? 0))
             ->orderBy('name')->get(['id', 'name', 'role']);
 
         return $report + compact('from', 'to', 'staff', 'reportOptions', 'canReconcile', 'printing');
@@ -482,14 +420,10 @@ class RestaurantController extends Controller
                 fn ($match) => $match->where('description', 'like', '%'.$value.'%')
                     ->orWhere('action', 'like', '%'.$value.'%')
                     ->orWhereRelation('user', 'name', 'like', '%'.$value.'%')
-                    ->orWhere('actor_name', 'like', '%'.$value.'%')
-                    ->orWhere('initiator_name', 'like', '%'.$value.'%')
-                    ->orWhere('authorizer_name', 'like', '%'.$value.'%')
                     ->when($labelAction, fn ($match, $action) => $match->orWhere('action', $action)),
             ))
             ->when($filters['event'] ?? null, fn ($query, $value) => $query->where('action', $value))
-            ->when($filters['actor'] ?? null, fn ($query, $value) => $query->where(fn ($staff) => $staff->where('user_id', $value)
-                ->orWhere('actor_id', $value)->orWhere('initiator_id', $value)->orWhere('authorizer_id', $value)))
+            ->when($filters['actor'] ?? null, fn ($query, $value) => $query->where('user_id', $value))
             ->when($filters['date'] ?? null, fn ($query, $value) => RestaurantBusinessDay::constrain($query, 'created_at', RestaurantBusinessDay::date($value)))
             ->when($filters['from'] ?? null, fn ($query, $value) => $query->where('created_at', '>=', RestaurantBusinessDay::startUtc(RestaurantBusinessDay::date($value))))
             ->when($filters['to'] ?? null, fn ($query, $value) => $query->where('created_at', '<', RestaurantBusinessDay::nextStartUtc(RestaurantBusinessDay::date($value))))

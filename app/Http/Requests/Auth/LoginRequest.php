@@ -50,7 +50,7 @@ class LoginRequest extends FormRequest
             return $user->isActiveStaff();
         };
 
-        if (! Auth::attemptWhen($this->only('email', 'password'), $canSignIn)) {
+        if (! Auth::attemptWhen($this->only('email', 'password'), $canSignIn, $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

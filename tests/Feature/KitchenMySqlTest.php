@@ -22,7 +22,7 @@ function isolatedKitchenMysql(): string
     }
 
     config(['database.connections.mysql.url' => null, 'database.connections.mysql.host' => '127.0.0.1',
-        'database.connections.mysql.port' => (int) (getenv('STAGE102_MYSQL_TEST_PORT') ?: 3306), 'database.connections.mysql.database' => $schema,
+        'database.connections.mysql.port' => 3306, 'database.connections.mysql.database' => $schema,
         'database.connections.mysql.username' => 'root', 'database.connections.mysql.password' => '']);
     DB::purge('mysql');
     DB::setDefaultConnection('mysql');
@@ -80,7 +80,7 @@ function competingKitchenAction(string $schema, string $scenario, array $argumen
     return new Process([PHP_BINARY, '-r', $code, $scenario, base64_encode(json_encode($arguments, JSON_THROW_ON_ERROR))],
         base_path(), [
             'APP_ENV' => 'testing', 'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $schema, 'DB_URL' => '',
-            'DB_HOST' => '127.0.0.1', 'DB_PORT' => (string) (getenv('STAGE102_MYSQL_TEST_PORT') ?: 3306), 'DB_USERNAME' => 'root', 'DB_PASSWORD' => false,
+            'DB_HOST' => '127.0.0.1', 'DB_PORT' => '3306', 'DB_USERNAME' => 'root', 'DB_PASSWORD' => false,
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array',
         ], timeout: 45);
 }
@@ -117,8 +117,7 @@ test('concurrent kitchen workflow writes serialize on separate MySQL connections
         $actor = match ($scenario) {
             'transition', 'ready', 'pay-before-prepare' => $secondKitchen,
             'claim' => $kitchen,
-            'cancel' => User::factory()->create(['role' => 'manager']),
-            'submit', 'complete', 'payment', 'prepare-before-pay', 'cancel-first' => $cashier,
+            'submit' => $cashier,
             default => $secondCashier,
         };
         $payload['submission_key'] = (string) Str::uuid();
@@ -144,7 +143,7 @@ test('concurrent kitchen workflow writes serialize on separate MySQL connections
             'prepare-before-pay' => expect(fn (): Order => $orders->updateStatus($order, 'preparing', $kitchen, 'pending'))
                 ->toThrow(InvalidArgumentException::class, 'The order must be paid before preparation starts.'),
             'payment', 'cancel', 'pay-before-prepare' => $payments->pay($order, $payment, $cashier)->id,
-            'cancel-first' => $orders->updateStatus($order, 'cancelled', User::factory()->create(['role' => 'manager']), 'pending', 'unpaid')->status,
+            'cancel-first' => $orders->updateStatus($order, 'cancelled', $cashier, 'pending', 'unpaid')->status,
             'claim' => $inbox->claim($kitchen, $recipient->id),
             'submit' => $orders->create($payload, $cashier)->id,
         };

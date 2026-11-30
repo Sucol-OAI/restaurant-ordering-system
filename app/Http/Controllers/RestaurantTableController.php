@@ -33,7 +33,7 @@ class RestaurantTableController extends Controller
             'sort' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
         $tables = RestaurantTable::withOccupancy()->withExists('orders')
-            ->with(['activeOrders' => fn ($orders) => $orders->visibleTo($request->user())->select('id', 'restaurant_table_id', 'order_number', 'status')])
+            ->with('activeOrders:id,restaurant_table_id,order_number,status')
             ->when($filters['search'] ?? null, fn ($query, $value) => $query->where('label', 'like', '%'.$value.'%'))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status));
         $tables = $tables->orderBy('label', $filters['sort'] ?? 'asc')->paginate(10)->appends($request->except('table'));
@@ -43,7 +43,7 @@ class RestaurantTableController extends Controller
         $selected = $request->header('X-Workspace-Scope') === 'tables' ? $request->integer('table') : 0;
         if ($selected && ! $dialogTables->contains('id', $selected)) {
             $table = RestaurantTable::withOccupancy()->withExists('orders')
-                ->with(['activeOrders' => fn ($orders) => $orders->visibleTo($request->user())->select('id', 'restaurant_table_id', 'order_number', 'status')])->find($selected);
+                ->with('activeOrders:id,restaurant_table_id,order_number,status')->find($selected);
             if ($table) {
                 $dialogTables = $dialogTables->concat([$table]);
             }
